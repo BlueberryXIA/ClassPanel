@@ -168,6 +168,44 @@ node src/server.js -local
 
 ---
 
+## 局域网访问
+
+后端、Vite 开发前端和静态前端默认监听 `0.0.0.0`，同一局域网内的手机可以直接访问：
+
+```bash
+# 查看电脑局域网 IP
+ipconfig        # Windows
+ip addr         # Linux
+```
+
+访问地址示例：
+
+```text
+http://192.168.1.10:3001   # 单机模式：后端同时提供前端和 API
+http://192.168.1.10:5173   # 独立静态前端，API 在 3001
+```
+
+后端默认允许私有网段来源跨域访问（`CORS_ALLOW_LAN=true`），并保留 `CORS_ORIGINS` 配置。局域网访问时请确认防火墙放行对应端口；不要把服务直接暴露到公网。
+
+---
+
+## Android 手机客户端
+
+源码和安装包位于 [`client/android/phone`](client/android/phone)：
+
+- 首次打开填写服务器地址
+- 加载完整网页版，四种登录方式与网页一致
+- 包含网页版全部功能
+- 不显示「总览 · 显示模式」
+- 支持任意屏幕比例和横竖屏
+- 原生处理返回键、文件导入、JSON 导出和外部链接
+
+安装包：[ClassNest-Phone-1.0.0.apk](client/android/phone/ClassNest-Phone-1.0.0.apk)
+
+Android 侧服务器地址填写网页访问地址。更多构建说明见 [`client/android/phone/README.md`](client/android/phone/README.md)。
+
+---
+
 ## 公开作业查看
 
 登录页第一个入口为「作业查看」，无需账号、令牌或其他凭据：
@@ -365,7 +403,7 @@ http://127.0.0.1:32123/timetable
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.3`：
+完整版本记录见应用内「开发」页；当前为 `v3.4`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

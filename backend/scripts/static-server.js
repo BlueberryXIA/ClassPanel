@@ -22,8 +22,8 @@ app.get("*", (req, res) => {
   res.status(404).send("Not found");
 });
 
-app.listen(config.frontendPort, "127.0.0.1", () => {
-  console.log(`[classpanel] 前端静态服务：http://127.0.0.1:${config.frontendPort}`);
+app.listen(config.frontendPort, config.host, () => {
+  console.log(`[classpanel] 前端静态服务：http://127.0.0.1:${config.frontendPort}（${config.host === "0.0.0.0" ? "局域网可访问" : config.host}）`);
   console.log(`[classpanel] 班级应用：http://127.0.0.1:${config.frontendPort}/index.html`);
   console.log(`[classpanel] 总管理员控制台：http://127.0.0.1:${config.frontendPort}/super.html`);
 });

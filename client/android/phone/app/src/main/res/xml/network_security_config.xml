@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 局域网内的班级服务器通常使用 HTTP -->
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

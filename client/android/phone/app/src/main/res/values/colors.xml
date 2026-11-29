@@ -1,0 +1,10 @@
+<resources>
+    <color name="cream">#FFF8EF</color>
+    <color name="paper">#FFFDF8</color>
+    <color name="ink">#4F3A35</color>
+    <color name="muted">#75666D</color>
+    <color name="orange">#E98957</color>
+    <color name="orange_dark">#A85232</color>
+    <color name="line">#F0DED2</color>
+    <color name="green">#3F9D73</color>
+</resources>

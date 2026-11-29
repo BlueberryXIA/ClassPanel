@@ -18,6 +18,21 @@ if (localMode) {
   ({ query } = require("./db"));
 }
 
+function isPrivateLanOrigin(origin) {
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    const host = url.hostname;
+    if (host === "localhost" || host === "127.0.0.1" || host === "::1") return true;
+    if (/^10\./.test(host)) return true;
+    if (/^192\.168\./.test(host)) return true;
+    if (/^172\.(1[6-9]|2\d|3[01])\./.test(host)) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
 function createApp() {
   const app = express();
   app.disable("x-powered-by");
@@ -32,7 +47,8 @@ function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-        if (config.local || !origin || config.corsOrigins.indexOf(origin) >= 0) return callback(null, true);
+        if (config.local || !origin || config.corsOrigins.indexOf(origin) >= 0 ||
+            (config.allowLan && isPrivateLanOrigin(origin))) return callback(null, true);
         return callback(new Error(`CORS origin not allowed: ${origin}`));
       },
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],

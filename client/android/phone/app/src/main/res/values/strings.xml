@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">班级小窝</string>
+    <string name="setup_title">连接班级服务器</string>
+    <string name="setup_sub">首次使用需要填写服务器地址。手机与服务器需要在同一局域网。</string>
+    <string name="setup_hint">例如：http://192.168.1.10:3001</string>
+    <string name="setup_help">如果网页由单独的静态服务提供，请填写网页地址，例如 http://192.168.1.10:5173。单机模式或反向代理部署可填写 http://192.168.1.10:3001。</string>
+    <string name="setup_button">连接并进入</string>
+    <string name="setup_error">请填写有效的 http:// 或 https:// 地址</string>
+    <string name="error_title">暂时无法打开班级小窝</string>
+    <string name="error_retry">重试</string>
+    <string name="error_change_server">修改服务器地址</string>
+    <string name="dialog_title">班级小窝</string>
+    <string name="dialog_refresh">刷新页面</string>
+    <string name="dialog_server">修改服务器地址</string>
+    <string name="dialog_exit">退出</string>
+</resources>

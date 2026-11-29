@@ -25,6 +25,7 @@ const config = {
   env: process.env.NODE_ENV || "development",
   isProd,
   local: isLocal,
+  host: process.env.HOST || "0.0.0.0",
   localDbPath: process.env.LOCAL_DB_PATH || path.join(__dirname, "..", "data", "classpanel-local.sqlite"),
   localConfigPath: process.env.LOCAL_CONFIG_PATH || path.join(__dirname, "..", "data", "local-storage.json"),
   frontendDist: path.join(__dirname, "..", "..", "frontend", "dist"),
@@ -42,7 +43,8 @@ const config = {
   corsOrigins: String(process.env.CORS_ORIGINS || "http://127.0.0.1:5173,http://localhost:5173")
     .split(",")
     .map((s) => s.trim())
-    .filter(Boolean)
+    .filter(Boolean),
+  allowLan: process.env.CORS_ALLOW_LAN !== "false"
 };
 
 module.exports = { config, required };

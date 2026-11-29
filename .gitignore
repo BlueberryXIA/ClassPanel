@@ -30,3 +30,10 @@ backend/client-updates/*.zip
 .dotnet-home/
 .dotnet-install.sh
 .classisland-tree.json
+
+# Android build tool caches
+.android-tools/
+.android-sdk/
+.gradle-home/
+.android-home/
+.android-user/
