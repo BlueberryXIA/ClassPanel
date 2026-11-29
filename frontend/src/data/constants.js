@@ -108,6 +108,11 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-29", ver:"v3.5", title:"网页统一客户端图标", items:[
+"网页 favicon、浏览器标签图标和 Apple Touch 图标改用大屏/安卓客户端同款图标。",
+"登录页左上角图标和顶栏班级标识改用同款图标。",
+"新增 frontend/public 图标资源，随前端构建一起发布。"
+]},
 { date:"2026-11-29", ver:"v3.4", title:"Android 手机客户端与局域网访问", items:[
 "新增 client/android/phone 安卓手机客户端，首次启动填写服务器地址。",
 "客户端加载完整网页版，包含作业查看、班级管理员、普通账号和注册班级四种登录方式。",

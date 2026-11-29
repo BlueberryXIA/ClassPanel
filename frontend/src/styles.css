@@ -39,8 +39,8 @@ margin:0 -22px 22px;padding:0 22px;
 .brand{display:flex;align-items:center;gap:11px;cursor:pointer;flex:none;text-decoration:none;color:inherit}
 .badge-logo{
 width:38px;height:38px;border-radius:13px;display:grid;place-items:center;
-background:linear-gradient(140deg,#ff9d7d,#ffcf6b);color:#fff;font-weight:800;font-size:calc(16px * var(--fs));
-box-shadow:0 6px 16px rgba(255,140,110,.32);letter-spacing:-.5px;flex:none;
+background:#fff;color:#fff;font-weight:800;font-size:calc(16px * var(--fs));
+box-shadow:0 6px 16px rgba(255,140,110,.32);letter-spacing:-.5px;flex:none;overflow:hidden;
 }
 .brand .nm{font-size:calc(15.5px * var(--fs));font-weight:800;color:#5a4038;letter-spacing:.3px;line-height:1.2}
 .brand .tm{font-size:calc(10.5px * var(--fs));color:#75604f;font-weight:600;letter-spacing:.5px}
@@ -843,10 +843,10 @@ width:min(660px,100%);background:rgba(255,253,248,.97);border:1px solid rgba(240
 border-radius:30px;box-shadow:0 26px 70px rgba(166,116,92,.22);padding:34px 36px 30px;text-align:center;
 }
 .login-logo{
-width:58px;height:58px;border-radius:19px;margin:0 auto 14px;display:grid;place-items:center;
-background:linear-gradient(140deg,#ff9d7d,#ffcf6b);color:#fff;font-weight:800;font-size:calc(23px * var(--fs));
-box-shadow:0 10px 24px rgba(255,140,110,.34);
+width:58px;height:58px;border-radius:19px;margin:0 auto 14px;display:grid;place-items:center;overflow:hidden;
+background:#fff;box-shadow:0 10px 24px rgba(255,140,110,.34);
 }
+.login-logo img{width:100%;height:100%;object-fit:cover;display:block}
 .login-card h1{margin:0;font-size:calc(24px * var(--fs));letter-spacing:.2px;color:#4f3a35;line-height:1.35;overflow-wrap:anywhere}
 .login-sub{margin:6px 0 0;font-size:calc(12.5px * var(--fs));color:#75666d;font-weight:600}
 .login-tabs{

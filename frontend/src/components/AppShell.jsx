@@ -26,7 +26,7 @@ const NAV = [
 ];
 
 export default function AppShell() {
-  const { store, session, isAdmin, isMember, isMain, classShort, now, toastState, setToastState, server, logout, appConfig } = useApp();
+  const { store, session, isAdmin, isMember, isMain, now, toastState, setToastState, server, logout, appConfig } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const bj = beijingDate(now);
@@ -41,9 +41,7 @@ export default function AppShell() {
       <Box className="topbar">
         <Box className="topbar-in">
           <Box className="brand" component={NavLink} to="/home">
-            <Avatar className="badge-logo" id="brandBadge" sx={{ width: 42, height: 42, fontWeight: 900, background: "linear-gradient(140deg,#ff9d7d,#ffcf6b)", color: "#fff" }}>
-              {classShort}
-            </Avatar>
+            <Avatar className="badge-logo" id="brandBadge" src="/icon-256.png" alt="班级小窝" sx={{ width: 42, height: 42, background: "#fff" }} />
             <Box>
               <Typography className="nm" id="brandName">{classLabel}</Typography>
               <Typography className="tm">班级小窝</Typography>
