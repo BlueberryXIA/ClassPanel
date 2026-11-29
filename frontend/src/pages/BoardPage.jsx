@@ -235,7 +235,7 @@ export default function BoardPage() {
             <Box className="spacer" />
             <Typography component="span" className="sub">{isToday ? (editable ? "按科目分组" : "按科目分组 · 只读") : "历史记录 · 只读"}</Typography>
           </Box>
-          <Box className={boardDisplay ? "hw-list" : ""}>
+          <Box id={boardDisplay ? "hwArea" : undefined} className={boardDisplay ? "hw-list" : ""}>
             {boardHwLayout === "cards" && boardDisplay ? (
               <Box className="hw-card-grid">
                 {subjectGroups.filter((s) => (grouped.groups[s] || []).length).map((sub) => (
