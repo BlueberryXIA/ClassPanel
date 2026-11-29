@@ -420,4 +420,4 @@ export const DEFAULT_HOME_SUBJECTS = HOME_SUBJECT_ORDER.slice();
 
 export const DEFAULT_UI_PREFS = { theme:"warm", fontScale:1, displayFontScale:1, scrollOn:false, scrollSpeed:24 };
 
-export const GITHUB_URL = "https://github.com/ahhhhhn0Q932/g3-4";
+export const GITHUB_URL = "https://github.com/BlueberryXIA/ClassPanel";
