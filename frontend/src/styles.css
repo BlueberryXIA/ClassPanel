@@ -284,9 +284,10 @@ display:grid;place-items:center;font-family:inherit;transition:.16s;padding:0;
 .cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}
 .cal-wd{text-align:center;font-size:calc(10px * var(--fs));font-weight:800;color:#77676e;padding:1px 0 3px}
 .cal-day{
-position:relative;aspect-ratio:1/1;border:none;border-radius:10px;background:transparent;
+position:relative;aspect-ratio:1/1;width:100%;height:auto;min-width:0;min-height:0;max-width:100%;
+border:none;border-radius:10px;background:transparent;
 font-family:inherit;font-size:calc(12px * var(--fs));font-weight:700;color:#6b5c63;cursor:pointer;padding:0;
-display:flex;align-items:center;justify-content:center;transition:.15s;
+display:flex;align-items:center;justify-content:center;transition:.15s;line-height:1.15;
 }
 .cal-day:hover{background:#fff1e6;color:#a85225}
 .cal-day.blank{visibility:hidden;pointer-events:none}
@@ -999,7 +1000,11 @@ display:flex;align-items:center;gap:8px;max-width:86vw;
 .home-layout{grid-template-columns:1fr}
 .home-side{position:static;margin-top:18px}
 .home-side .tt-card{max-width:400px;margin:0 auto}
-.board-grid{grid-template-columns:1fr 1fr;grid-template-areas:"hw hw" "cal remind" "cal leave";grid-template-rows:auto auto auto}
+  .board-grid{
+    grid-template-columns:minmax(0,1fr) minmax(250px,32%);
+    grid-template-areas:"hw cal" "hw remind" "hw leave";
+    grid-template-rows:auto auto auto;
+  }
 .journal-grid{grid-template-columns:1fr}
 .date-list{flex-direction:row;overflow-x:auto;max-height:none}
 .date-item{flex:none;flex-direction:column;align-items:flex-start;gap:0;padding:7px 11px}
@@ -1019,6 +1024,10 @@ display:flex;align-items:center;gap:8px;max-width:86vw;
 .hw-card-grid{grid-template-columns:1fr}
 .area-cal{max-width:360px;width:100%;justify-self:center}
 }
+@media(max-width:760px){
+  .board-grid{grid-template-columns:1fr;grid-template-areas:"hw" "cal" "remind" "leave"}
+  .area-cal{max-width:360px;width:100%;justify-self:center}
+}
 @media(max-width:600px){
 .shell{padding:0 13px 50px}
 .login-gate{padding:14px}
@@ -1033,7 +1042,7 @@ display:flex;align-items:center;gap:8px;max-width:86vw;
 .board-tools{right:9px;top:8px;gap:5px}
 .board-tool-btn,.board-exit{padding:8px 10px;font-size:calc(11.5px * var(--fs));border-radius:10px}
 .hw-card-cnt{margin-left:0}
-.topbar-in{height:56px;gap:10px}
+.topbar-in{height:auto;min-height:56px;gap:8px}
 .brand .tm{display:none}
 .top-clock{display:none}
 .clock-time{font-size:calc(40px * var(--fs))}
@@ -1272,6 +1281,15 @@ background-image:radial-gradient(rgba(255,243,228,.05) 1px,transparent 1px);back
 .fclock-mask{padding:16px 14px 24px}
 .fclock-status{order:3;width:100%;text-align:center}
 .fclock-exam-clock{margin-left:0;width:100%}
+}
+@media(max-width:860px){
+  .topbar-in{height:auto;min-height:56px;flex-wrap:wrap;padding:7px 0;gap:8px}
+  .nav{order:3;flex:1 0 100%;overflow-x:auto;padding-bottom:1px}
+  .top-clock{margin-left:auto}
+}
+@media(max-width:620px){
+  .nav{flex-wrap:wrap;overflow:visible;row-gap:2px;gap:2px}
+  .nav a{padding:6px 7px;font-size:calc(12px * var(--fs))}
 }
 @media (prefers-reduced-motion:reduce){
 .fclock-bg::before,.fclock-bg::after,.fclock-time i{animation:none}
