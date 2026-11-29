@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>班级小窝大屏</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <section id="login" class="login-screen">
+    <div class="login-glow"></div>
+    <form id="loginForm" class="login-card" autocomplete="off">
+      <img class="login-logo" src="../assets/icon.png" alt="班级小窝">
+      <p class="eyebrow">CLASS NEST · LARGE SCREEN</p>
+      <h1>班级小窝</h1>
+      <p class="login-sub">连接班级服务器，进入全屏总览</p>
+
+      <label for="server">服务器地址</label>
+      <input id="server" type="text" spellcheck="false" placeholder="http://192.168.1.10:3001" autocomplete="url">
+
+      <label for="token">班级令牌</label>
+      <input id="token" type="password" spellcheck="false" placeholder="粘贴班级电脑令牌" autocomplete="off">
+
+      <p id="loginError" class="error"></p>
+      <button id="loginBtn" class="primary" type="submit">进入全屏总览</button>
+      <p class="login-note">令牌由班级管理员通过后端控制台生成，仅用于班级电脑大屏。</p>
+      <p id="appVersion" class="version"></p>
+    </form>
+  </section>
+
+  <section id="display" class="display-screen" hidden>
+    <header class="display-header">
+      <div class="brand">
+        <img src="../assets/icon.png" alt="">
+        <div>
+          <h1 id="className">班级小窝</h1>
+          <p>全屏总览 · 班级小窝</p>
+        </div>
+      </div>
+      <div class="header-side">
+        <div class="datetime">
+          <span id="dateText"></span>
+          <b id="clockText"></b>
+        </div>
+        <div class="actions">
+          <button id="minimizeBtn" class="ghost" type="button">最小化到托盘</button>
+          <button id="switchBtn" class="ghost" type="button">切换班级</button>
+        </div>
+        <div id="connection" class="connection"><i></i><span>连接中</span></div>
+      </div>
+    </header>
+
+    <main class="overview">
+      <section class="panel homework-panel">
+        <header class="panel-head">
+          <span class="panel-ico">📚</span>
+          <h2>每日作业</h2>
+          <span id="homeworkCount" class="panel-sub"></span>
+        </header>
+        <div id="homeworkList" class="homework-list"></div>
+      </section>
+
+      <aside class="side">
+        <section class="panel leave-panel">
+          <header class="panel-head">
+            <span class="panel-ico">🌿</span>
+            <h2>请假</h2>
+            <span class="panel-sub">今日</span>
+          </header>
+          <div class="stats">
+            <div><b id="statTotal">0</b><span>应到</span></div>
+            <div><b id="statPresent">0</b><span>实到</span></div>
+            <div class="warn"><b id="statLeave">0</b><span>请假</span></div>
+          </div>
+          <div id="leaveList" class="leave-list"></div>
+        </section>
+
+        <section class="panel remind-panel">
+          <header class="panel-head">
+            <span class="panel-ico">🔔</span>
+            <h2>每日提醒</h2>
+            <span class="panel-sub">进行中</span>
+          </header>
+          <div id="remindList" class="remind-list"></div>
+        </section>
+      </aside>
+    </main>
+
+    <div id="statusBar" class="status-bar"></div>
+    <div id="updateBar" class="update-bar" hidden>
+      <span id="updateText"></span>
+      <button id="updateBtn" class="primary small" type="button" hidden>立即重启安装</button>
+    </div>
+  </section>
+
+  <script src="./app.js"></script>
+</body>
+</html>

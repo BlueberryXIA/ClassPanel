@@ -108,6 +108,15 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-29", ver:"v3.0", title:"Windows 大屏客户端", items:[
+"新增 client/windows/large-screen Electron 大屏客户端，启动默认全屏。",
+"支持通过服务器地址和班级令牌登录，展示今日作业、请假和每日提醒全屏总览。",
+"顶部提供最小化到托盘按钮，托盘支持打开、最小化、检查更新和退出。",
+"使用项目图标作为窗口、托盘和安装包图标。",
+"支持从登录服务器 /client-updates 自动检查、下载并安装更新。",
+"针对 1080p、2K、4K 视口使用响应式字号和侧栏宽度，保证教室后排可读。",
+"后端新增 /client-updates 更新包静态目录，支持客户端联网更新。"
+]},
 { date:"2026-11-29", ver:"v2.10", title:"项目更名为班级小窝", items:[
 "项目中文名由「班级管理系统」统一更名为「班级小窝」。",
 "登录页、浏览器标题、顶栏标识、总管理员控制台和 README 同步更新。",

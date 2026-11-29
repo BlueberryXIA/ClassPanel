@@ -1,0 +1,391 @@
+const $ = (id) => document.getElementById(id);
+const desktop = window.classNest;
+
+const SUBJECTS = ["语文", "数学", "英语", "历史", "物理", "化学", "生物", "地理", "政治", "其他"];
+const SUBJECT_COLORS = {
+  语文: "#ff9a76", 数学: "#5b9bd5", 英语: "#f0b34a", 历史: "#b08a6d",
+  物理: "#8d7bd8", 化学: "#58b89b", 生物: "#7fbf5f", 地理: "#5bb7c9",
+  政治: "#d58ba4", 其他: "#a99a91"
+};
+
+const state = {
+  server: "",
+  accessToken: "",
+  jwt: "",
+  classId: null,
+  className: "",
+  payload: null,
+  pollTimer: null,
+  pollBusy: false,
+  lastSync: 0,
+  lastError: "",
+  updateStatus: null
+};
+
+function normalizeServer(value) {
+  let raw = String(value || "").trim();
+  if (!raw) return "";
+  if (!/^https?:\/\//i.test(raw)) raw = "http://" + raw;
+  raw = raw.replace(/\/+$/, "");
+  if (/\/api$/i.test(raw)) raw = raw.slice(0, -4).replace(/\/+$/, "");
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return u.origin + u.pathname.replace(/\/+$/, "");
+  } catch (_) {
+    return "";
+  }
+}
+
+function todayStr() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+
+function dateText(d) {
+  const week = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+  return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日 · " + week[d.getDay()];
+}
+
+function clockText(d) {
+  return [d.getHours(), d.getMinutes(), d.getSeconds()].map((v) => String(v).padStart(2, "0")).join(":");
+}
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function setLoginError(message) {
+  $("loginError").textContent = message || "";
+}
+
+function setBusy(button, busy, label) {
+  if (!button) return;
+  button.disabled = !!busy;
+  if (label) button.textContent = label;
+}
+
+function setConnection(ok, text) {
+  const el = $("connection");
+  el.className = "connection " + (ok ? "ok" : "bad");
+  el.querySelector("span").textContent = text;
+}
+
+function showLogin() {
+  stopPolling();
+  $("display").hidden = true;
+  $("login").hidden = false;
+  $("server").value = state.server || $("server").value;
+  $("token").value = state.accessToken || $("token").value;
+  setBusy($("loginBtn"), false, "进入全屏总览");
+}
+
+function showDisplay() {
+  $("login").hidden = true;
+  $("display").hidden = false;
+}
+
+function startPolling() {
+  stopPolling();
+  state.pollTimer = setInterval(() => refreshState(true), 15000);
+}
+
+function stopPolling() {
+  if (state.pollTimer) clearInterval(state.pollTimer);
+  state.pollTimer = null;
+}
+
+function cacheKey() {
+  return "classnest_bigscreen_state_" + (state.server || "") + "_" + (state.classId || "");
+}
+
+function loadCachedState() {
+  try {
+    const raw = localStorage.getItem(cacheKey());
+    if (raw) state.payload = JSON.parse(raw);
+  } catch (_) { /* ignore */ }
+}
+
+function saveCachedState() {
+  try {
+    if (state.payload) localStorage.setItem(cacheKey(), JSON.stringify(state.payload));
+  } catch (_) { /* ignore */ }
+}
+
+async function loginWithToken({ silent = false } = {}) {
+  if (!desktop) {
+    setLoginError("当前不是桌面客户端环境，无法连接班级服务器。");
+    return false;
+  }
+  const server = normalizeServer($("server").value);
+  const token = String($("token").value || "").trim();
+  if (!server) { setLoginError("请填写正确的服务器地址，例如 http://192.168.1.10:3001"); return false; }
+  if (!token) { setLoginError("请填写班级令牌"); return false; }
+  setLoginError("");
+  setBusy($("loginBtn"), true, "正在连接…");
+  try {
+    const result = await desktop.apiRequest({
+      server,
+      path: "/api/auth/token",
+      method: "POST",
+      body: { accessToken: token }
+    });
+    if (!result.ok) {
+      const msg = result.data && (result.data.message || result.data.error) || result.error || "登录失败";
+      throw new Error(msg);
+    }
+    const data = result.data || {};
+    if (data.role !== "class_display" || !data.token || !data.class) {
+      throw new Error("服务器返回的令牌身份不正确");
+    }
+    state.server = server;
+    state.accessToken = token;
+    state.jwt = data.token;
+    state.classId = data.class.id;
+    state.className = data.class.name || "班级";
+    state.lastError = "";
+    await desktop.saveConfig({ server, token });
+    loadCachedState();
+    if (state.payload) render();
+    await refreshState(false);
+    showDisplay();
+    startPolling();
+    return true;
+  } catch (error) {
+    const message = String((error && error.message) || error || "登录失败");
+    setLoginError(message);
+    if (!silent) showLogin();
+    return false;
+  } finally {
+    setBusy($("loginBtn"), false, "进入全屏总览");
+  }
+}
+
+async function reauth() {
+  const result = await desktop.apiRequest({
+    server: state.server,
+    path: "/api/auth/token",
+    method: "POST",
+    body: { accessToken: state.accessToken }
+  });
+  if (!result.ok || !result.data || !result.data.token) throw new Error("令牌已失效，请重新登录");
+  state.jwt = result.data.token;
+  if (result.data.class && result.data.class.name) state.className = result.data.class.name;
+}
+
+async function refreshState(background = false) {
+  if (!desktop || !state.jwt || !state.classId || state.pollBusy) return;
+  state.pollBusy = true;
+  try {
+    const result = await desktop.apiRequest({
+      server: state.server,
+      path: "/api/classes/" + state.classId + "/state",
+      token: state.jwt
+    });
+    if (result.status === 401) {
+      await reauth();
+      state.pollBusy = false;
+      return refreshState(background);
+    }
+    if (!result.ok) {
+      const msg = result.data && (result.data.message || result.data.error) || result.error || "读取班级数据失败";
+      throw new Error(msg);
+    }
+    state.payload = (result.data && result.data.payload) || {};
+    state.lastSync = Date.now();
+    state.lastError = "";
+    setConnection(true, "已连接");
+    saveCachedState();
+    render();
+  } catch (error) {
+    state.lastError = String((error && error.message) || error);
+    setConnection(false, background ? "连接中断，使用缓存" : "连接失败");
+    if (!background) setLoginError(state.lastError);
+    if (state.payload) render();
+  } finally {
+    state.pollBusy = false;
+  }
+}
+
+function renderHeader() {
+  const payload = state.payload || {};
+  const name = (payload.settings && payload.settings.className) || state.className || "班级";
+  $("className").textContent = name;
+  document.title = name + " · 班级小窝大屏";
+  $("statusBar").textContent = state.lastSync
+    ? "最近同步 " + new Date(state.lastSync).toLocaleTimeString("zh-CN", { hour12: false }) + (state.lastError ? " · " + state.lastError : "")
+    : "正在读取班级数据…";
+}
+
+function renderHomeworks() {
+  const root = $("homeworkList");
+  root.replaceChildren();
+  const payload = state.payload || {};
+  const today = todayStr();
+  const all = Array.isArray(payload.homeworks) ? payload.homeworks : [];
+  const list = all.filter((h) => h.date === today || (!h.date && h.due === today));
+  $("homeworkCount").textContent = list.length ? list.length + " 项" : "";
+  if (!list.length) {
+    const empty = make("div", "empty");
+    empty.append(make("span", "emoji", "📚"), make("span", "", "今天没有作业"));
+    root.append(empty);
+    return;
+  }
+  const groups = new Map();
+  list.forEach((hw) => {
+    const sub = SUBJECTS.includes(hw.subject) ? hw.subject : "其他";
+    if (!groups.has(sub)) groups.set(sub, []);
+    groups.get(sub).push(hw);
+  });
+  const ordered = SUBJECTS.filter((s) => groups.has(s));
+  ordered.forEach((subject) => {
+    const row = make("div", "subject-row");
+    const chip = make("div", "subject-chip", subject);
+    chip.style.setProperty("--c", SUBJECT_COLORS[subject] || "#ffb68f");
+    const main = make("div", "subject-main");
+    groups.get(subject).forEach((hw) => {
+      const item = make("div", "hw-item" + (hw.done ? " done" : ""));
+      item.style.setProperty("--c", SUBJECT_COLORS[subject] || "#ffb68f");
+      const body = make("div", "hw-body");
+      body.append(make("div", "hw-title", hw.title || "未填写作业内容"));
+      if (hw.note) body.append(make("div", "hw-note", hw.note));
+      const meta = make("div", "hw-meta");
+      if (hw.minutes) meta.append(make("span", "", "⏱ " + hw.minutes + " 分钟"));
+      if (hw.due && hw.due !== hw.date) meta.append(make("span", "hw-state", "截止 " + hw.due));
+      if (hw.done) meta.append(make("span", "hw-state", "已完成"));
+      item.append(body, meta);
+      main.append(item);
+    });
+    row.append(chip, main);
+    root.append(row);
+  });
+}
+
+function renderLeaves() {
+  const payload = state.payload || {};
+  const today = todayStr();
+  const leaves = (Array.isArray(payload.leaves) ? payload.leaves : []).filter((l) => l.date === today && !l.returned);
+  const students = Array.isArray(payload.students) ? payload.students : (Array.isArray(payload.birthdays) ? payload.birthdays : []);
+  const total = students.length;
+  const unique = new Set(leaves.map((l) => l.name));
+  $("statTotal").textContent = String(total);
+  $("statLeave").textContent = String(unique.size);
+  $("statPresent").textContent = String(total ? Math.max(0, total - unique.size) : 0);
+  const list = $("leaveList");
+  list.replaceChildren();
+  if (!leaves.length) {
+    list.append(make("div", "remind-empty", "今天全员到齐 ✅"));
+    return;
+  }
+  leaves.forEach((leave) => {
+    const row = make("div", "leave-chip");
+    row.append(make("span", "dot"), make("span", "nm", leave.name || "同学"));
+    const meta = [leave.period, leave.reason].filter(Boolean).join(" · ");
+    if (meta) row.append(make("span", "meta", meta));
+    list.append(row);
+  });
+}
+
+function renderReminders() {
+  const payload = state.payload || {};
+  const today = todayStr();
+  const items = (Array.isArray(payload.reminders) ? payload.reminders : [])
+    .filter((r) => r.date <= today && (!r.due || r.due >= today))
+    .sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || (b.created || 0) - (a.created || 0));
+  const list = $("remindList");
+  list.replaceChildren();
+  if (!items.length) {
+    list.append(make("div", "remind-empty", "今天没有提醒"));
+    return;
+  }
+  items.forEach((reminder) => {
+    const row = make("div", "remind-item" + (reminder.done ? " done" : ""));
+    row.append(make("span", "rd"), make("span", "rm-text", reminder.text || ""));
+    if (reminder.due && reminder.due !== reminder.date) row.append(make("span", "remind-due", "截止 " + reminder.due));
+    list.append(row);
+  });
+}
+
+function render() {
+  renderHeader();
+  renderHomeworks();
+  renderLeaves();
+  renderReminders();
+}
+
+function tickClock() {
+  const now = new Date();
+  $("dateText").textContent = dateText(now);
+  $("clockText").textContent = clockText(now);
+}
+
+function handleUpdateStatus(status) {
+  state.updateStatus = status;
+  const bar = $("updateBar");
+  const text = $("updateText");
+  const button = $("updateBtn");
+  if (!status || !status.state || status.state === "dev" || status.state === "latest") {
+    if (status && status.state === "error") {
+      bar.hidden = false;
+      text.textContent = "自动更新检查失败：" + (status.message || "未知错误");
+      button.hidden = true;
+    } else {
+      bar.hidden = true;
+    }
+    return;
+  }
+  bar.hidden = false;
+  button.hidden = status.state !== "downloaded";
+  if (status.state === "checking") text.textContent = "正在检查更新…";
+  else if (status.state === "available") text.textContent = "发现新版本 " + (status.version || "") + "，正在下载…";
+  else if (status.state === "downloading") text.textContent = "正在下载更新 " + (status.percent || 0) + "%";
+  else if (status.state === "downloaded") text.textContent = "新版本 " + (status.version || "") + " 已下载，退出时自动安装";
+  else if (status.state === "error") text.textContent = "自动更新失败：" + (status.message || "未知错误");
+}
+
+async function init() {
+  tickClock();
+  setInterval(tickClock, 1000);
+  if (!desktop) {
+    setLoginError("请通过班级小窝大屏客户端启动。");
+    $("loginBtn").disabled = true;
+    return;
+  }
+  const config = await desktop.getConfig();
+  state.server = config.server || "";
+  state.accessToken = config.token || "";
+  $("server").value = state.server;
+  $("token").value = state.accessToken;
+  $("appVersion").textContent = "客户端 v" + (config.version || "1.0.0");
+  desktop.onUpdateStatus(handleUpdateStatus);
+  desktop.checkUpdates();
+  if (state.server && state.accessToken) {
+    const ok = await loginWithToken({ silent: true });
+    if (!ok) showLogin();
+  } else {
+    showLogin();
+  }
+}
+
+$("loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await loginWithToken();
+});
+$("minimizeBtn").addEventListener("click", () => desktop && desktop.minimizeToTray());
+$("switchBtn").addEventListener("click", () => {
+  stopPolling();
+  state.jwt = "";
+  state.payload = null;
+  showLogin();
+});
+$("updateBtn").addEventListener("click", () => {
+  if (desktop) desktop.installUpdate();
+});
+
+init().catch((error) => {
+  setLoginError(String((error && error.message) || error));
+  showLogin();
+});

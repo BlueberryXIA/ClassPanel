@@ -168,6 +168,33 @@ node src/server.js -local
 
 ---
 
+## Windows 大屏客户端
+
+源码位于 [`client/windows/large-screen`](client/windows/large-screen)。
+
+- Electron 客户端，启动默认全屏
+- 使用服务器地址和班级令牌登录
+- 展示全屏总览：今日作业、请假、每日提醒
+- 顶部按钮最小化到系统托盘；托盘可恢复、检查更新或退出
+- 自动从登录服务器 `/client-updates` 检查并下载更新
+- 支持 1080p、2K、4K 大屏字号适配
+
+```bash
+cd client/windows/large-screen
+npm install
+npm start
+```
+
+Windows 安装包在 Windows 上构建：
+
+```bash
+npm run build:win
+```
+
+将 `dist/` 内的 `ClassNest-LargeScreen-Setup-*.exe`、`latest.yml` 和 `*.blockmap` 上传到服务器 `backend/client-updates/`，客户端会从所填服务器自动更新。
+
+---
+
 ## 账号与权限
 
 | 身份 | 入口 | 注册方式 | 能力 |
@@ -295,7 +322,7 @@ node src/server.js -local
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v2.10`：
+完整版本记录见应用内「开发」页；当前为 `v3.0`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。
@@ -307,6 +334,7 @@ node src/server.js -local
 - 本机单机模式支持首次选择 SQLite 或 Supabase，选择后不可更改；Supabase 支持填写数据库连接信息。
 - 修复日历日期格子重叠、总览双栏断点、小屏导航换行和不同缩放比例下的布局兼容性。
 - 全屏展示页面适配 2K/4K 大屏，按 1920×1080、2560×1440、3840×2160 分级放大字号和侧栏。
+- 新增 Windows 大屏客户端、托盘最小化与服务器自动更新。
 - 保留原有暖色主题与主要业务功能。
 - 提高次要文字、空状态、提示语和表单占位符对比度，改善浅色背景下的可读性。
 - 新增自定义课程表：多模板、每周模板分配、科目与授课老师、每日课程选择；课间/午休仅到达时段时显示。

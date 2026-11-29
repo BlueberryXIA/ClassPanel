@@ -1,0 +1,10 @@
+node_modules/
+dist/
+npm-debug.log*
+.home/
+.client-home/
+.client-test/
+.electron-cache/
+.test-cdp.mjs
+
+.build-home/

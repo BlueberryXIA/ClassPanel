@@ -78,6 +78,11 @@ function createApp() {
     res.status(404).json({ error: "not_found", message: "接口不存在" });
   });
 
+  const clientUpdatesDir = path.join(__dirname, "..", "client-updates");
+  if (fs.existsSync(clientUpdatesDir)) {
+    app.use("/client-updates", express.static(clientUpdatesDir, { fallthrough: true, maxAge: 0 }));
+  }
+
   if (localMode) {
     const indexPath = path.join(config.frontendDist, "index.html");
     if (fs.existsSync(indexPath)) {

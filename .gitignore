@@ -17,3 +17,10 @@ frontend/.build.log
 
 # local single-machine SQLite data
 backend/data/
+
+# Windows large-screen client build output
+client/windows/large-screen/dist/
+backend/client-updates/*.exe
+backend/client-updates/*.yml
+backend/client-updates/*.blockmap
+backend/client-updates/*.zip
