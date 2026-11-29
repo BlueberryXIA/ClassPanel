@@ -95,6 +95,7 @@ export default function SettingsPage() {
   const {
     store, isAdmin, canEdit, toast, saveSettings, saveHomeSubjects,
     addStudent, editStudent, delStudent, addTeacher, editTeacher, delTeacher,
+    sendNotification, delNotification,
     changePassword,
     uiPrefs, setPref, session, isMain, isMember
   } = useApp();
@@ -110,6 +111,8 @@ export default function SettingsPage() {
   const [teacherEdit, setTeacherEdit] = useState(null);
   const [subjects, setSubjects] = useState(store.settings.homeSubjects || []);
   const [pwd, setPwd] = useState({ old: "", next: "", confirm: "" });
+  const [noticeTitle, setNoticeTitle] = useState("");
+  const [noticeContent, setNoticeContent] = useState("");
   const [accounts, setAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [accountEdit, setAccountEdit] = useState(null);
@@ -130,6 +133,20 @@ export default function SettingsPage() {
 
   function canModifyAccount(acc) {
     return isMain || (acc.type === "admin" && acc.username === currentUsername);
+  }
+
+  function submitNotification() {
+    if (!noticeContent.trim()) { toast("请填写通知内容", "🔔"); return; }
+    sendNotification(noticeTitle, noticeContent);
+    setNoticeTitle("");
+    setNoticeContent("");
+    toast("通知已发送，大屏将在 1 分钟内收到", "📣");
+  }
+
+  function deleteNotification(id) {
+    if (!window.confirm("确定删除这条通知吗？删除后大屏将不再显示。")) return;
+    delNotification(id);
+    toast("通知已删除", "🗑");
   }
 
   async function saveAccount(form) {
@@ -324,6 +341,30 @@ export default function SettingsPage() {
             }) : <Box className="mini-empty">账号列表为空</Box>}
           </Box>
           {!isMain ? <Typography className="pref-note">只有主账号可以修改其他账号；你可以注册和删除账号，也可以修改自己的账号。</Typography> : null}
+        </Paper>
+      ) : null}
+
+      {isAdmin ? (
+        <Paper className="card" elevation={0} sx={{ mt: 2 }}>
+          <Box className="card-hd"><Box className="ico orange">📣</Box><Typography component="h2">实时通知</Typography><Box className="spacer" /><Typography className="sub">大屏客户端每分钟轮询</Typography></Box>
+          <Typography className="sync-desc">发送后会显示在大屏「每日提醒」的最顶部，并由 Windows 弹出消息通知。</Typography>
+          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(160px, 240px) minmax(0, 1fr) auto" }, gap: 1, alignItems: "start" }}>
+            <TextField size="small" label="标题" placeholder="留空则为「通知」" value={noticeTitle} onChange={(e) => setNoticeTitle(e.target.value)} />
+            <TextField size="small" multiline minRows={2} label="通知内容" value={noticeContent} onChange={(e) => setNoticeContent(e.target.value)} placeholder="输入要通知全班的内容" />
+            <Button className="btn" sx={{ mt: { xs: 0, md: 0.5 }, whiteSpace: "nowrap" }} onClick={submitNotification}>发送通知</Button>
+          </Box>
+          <Box className="notice-list">
+            {store.notifications && store.notifications.length ? store.notifications.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((n) => (
+              <Box className="notice-item" key={n.id}>
+                <Box className="notice-main">
+                  <Box className="notice-title">{n.title || "通知"}{n.author ? <span className="notice-author"> · {n.author}</span> : null}</Box>
+                  <Box className="notice-content">{n.content}</Box>
+                  <Box className="notice-time">{new Date(n.createdAt || Date.now()).toLocaleString("zh-CN", { hour12: false })}</Box>
+                </Box>
+                <IconButton size="small" title="删除通知" onClick={() => deleteNotification(n.id)}><CloseRoundedIcon fontSize="small" /></IconButton>
+              </Box>
+            )) : <Box className="mini-empty">还没有发送过实时通知</Box>}
+          </Box>
         </Paper>
       ) : null}
 

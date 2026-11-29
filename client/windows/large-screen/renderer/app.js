@@ -16,7 +16,12 @@ const state = {
   className: "",
   payload: null,
   pollTimer: null,
+  notificationTimer: null,
   pollBusy: false,
+  notificationBusy: false,
+  notificationsInitialized: false,
+  dismissedNotifications: new Set(),
+  notifiedNotifications: new Set(),
   lastSync: 0,
   lastError: "",
   updateStatus: null
@@ -98,6 +103,109 @@ function stopPolling() {
   state.pollTimer = null;
 }
 
+function notificationStorageKey(kind) {
+  return "classnest_" + kind + "_" + (state.server || "") + "_" + (state.classId || "");
+}
+
+function loadIdSet(kind) {
+  try {
+    const raw = localStorage.getItem(notificationStorageKey(kind));
+    const list = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(list) ? list.filter((x) => typeof x === "string") : []);
+  } catch (_) {
+    return new Set();
+  }
+}
+
+function saveIdSet(kind, values) {
+  try {
+    localStorage.setItem(notificationStorageKey(kind), JSON.stringify([...values].slice(-300)));
+  } catch (_) { /* ignore */ }
+}
+
+function initNotificationState() {
+  state.dismissedNotifications = loadIdSet("dismissed_notifications");
+  state.notifiedNotifications = loadIdSet("notified_notifications");
+  const list = state.payload && Array.isArray(state.payload.notifications) ? state.payload.notifications : [];
+  list.forEach((n) => { if (n && n.id) state.notifiedNotifications.add(n.id); });
+  saveIdSet("notified_notifications", state.notifiedNotifications);
+  state.notificationsInitialized = true;
+}
+
+function notifyNewNotifications() {
+  if (!state.notificationsInitialized) {
+    initNotificationState();
+    return;
+  }
+  const list = state.payload && Array.isArray(state.payload.notifications) ? state.payload.notifications : [];
+  let changed = false;
+  list.forEach((n) => {
+    if (!n || !n.id || state.notifiedNotifications.has(n.id)) return;
+    state.notifiedNotifications.add(n.id);
+    changed = true;
+    if (!state.dismissedNotifications.has(n.id) && desktop && typeof desktop.showNotification === "function") {
+      desktop.showNotification({ title: n.title || "通知", body: n.content || "", id: n.id }).catch(() => {});
+    }
+  });
+  if (changed) saveIdSet("notified_notifications", state.notifiedNotifications);
+}
+
+async function pollNotifications() {
+  if (!desktop || !state.jwt || state.notificationBusy) return;
+  if (state.pollBusy) {
+    setTimeout(pollNotifications, 5000);
+    return;
+  }
+  state.notificationBusy = true;
+  try {
+    await refreshState(false);
+    notifyNewNotifications();
+  } finally {
+    state.notificationBusy = false;
+  }
+}
+
+function startNotificationPolling() {
+  stopNotificationPolling();
+  state.notificationTimer = setInterval(pollNotifications, 60000);
+}
+
+function stopNotificationPolling() {
+  if (state.notificationTimer) clearInterval(state.notificationTimer);
+  state.notificationTimer = null;
+}
+
+function renderNotifications() {
+  const root = $("notificationList");
+  root.replaceChildren();
+  const list = (state.payload && Array.isArray(state.payload.notifications) ? state.payload.notifications : [])
+    .filter((n) => n && n.id && !state.dismissedNotifications.has(n.id))
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  if (!list.length) {
+    root.hidden = true;
+    return;
+  }
+  root.hidden = false;
+  list.forEach((notice) => {
+    const row = make("div", "notification-item");
+    const main = make("div", "notification-main");
+    main.append(make("div", "notification-title", notice.title || "通知"));
+    main.append(make("div", "notification-content", notice.content || ""));
+    main.append(make("div", "notification-time", new Date(notice.createdAt || Date.now()).toLocaleString("zh-CN", { hour12: false })));
+    const check = make("button", "notification-check", "✓");
+    check.type = "button";
+    check.title = "关闭这条通知";
+    check.setAttribute("aria-label", "关闭这条通知");
+    check.addEventListener("click", () => {
+      state.dismissedNotifications.add(notice.id);
+      saveIdSet("dismissed_notifications", state.dismissedNotifications);
+      renderNotifications();
+    });
+    row.append(main, check);
+    root.append(row);
+  });
+}
+
 function cacheKey() {
   return "classnest_bigscreen_state_" + (state.server || "") + "_" + (state.classId || "");
 }
@@ -154,8 +262,10 @@ async function loginWithToken({ silent = false } = {}) {
       publishTimetable().catch(() => {});
     }
     await refreshState(false);
+    initNotificationState();
     showDisplay();
     startPolling();
+    startNotificationPolling();
     return true;
   } catch (error) {
     const message = String((error && error.message) || error || "登录失败");
@@ -399,6 +509,7 @@ function render() {
   renderHeader();
   renderHomeworks();
   renderLeaves();
+  renderNotifications();
   renderReminders();
 }
 
@@ -463,8 +574,10 @@ $("loginForm").addEventListener("submit", async (event) => {
 $("minimizeBtn").addEventListener("click", () => desktop && desktop.minimizeToTray());
 $("switchBtn").addEventListener("click", () => {
   stopPolling();
+  stopNotificationPolling();
   state.jwt = "";
   state.payload = null;
+  state.notificationsInitialized = false;
   if (desktop) desktop.clearTimetable();
   showLogin();
 });

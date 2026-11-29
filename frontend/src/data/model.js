@@ -73,7 +73,7 @@ url: "https://pan.baidu.com/s/1sDsQZVdSMFN7oDLfB2fZTw?pwd=7269&qq-pf-to=pcqq.gro
 function defaultStore(){
 return {
 settings: { className:"高三(4)班", classShort:"4", examDate:"2027-06-07", classSize:ROSTER_NAMES.length, eggText:DEFAULT_EGG_TEXT, guestPerms:Object.assign({}, DEFAULT_GUEST_PERMS), homeSubjects:DEFAULT_HOME_SUBJECTS.slice(), rosterVersion:ROSTER_VERSION, birthdayVersion:BIRTHDAY_VERSION, freshClass:false },
-homeworks: [], birthdays: defaultStudents(), teachers: defaultTeachers(), links: defaultLinks(), leaves: [], reminders: [], messages: [], issues: [], swaps: [],
+homeworks: [], birthdays: defaultStudents(), teachers: defaultTeachers(), links: defaultLinks(), leaves: [], reminders: [], notifications: [], messages: [], issues: [], swaps: [],
 expected: {},
 favorites: [], archive: {}, quotes: defaultQuotes(),
 quoteState: { date:"", index:0, manual:-1 },
@@ -101,9 +101,20 @@ if(!obj.settings.className || obj.settings.className.indexOf("\u9ad8\u4e8c") ===
 obj.settings.className = "高三(4)班";
 }
 if(!obj.settings.classShort || obj.settings.classShort === "3") obj.settings.classShort = "4";
-["homeworks","birthdays","leaves","reminders","messages","favorites","teachers","issues","swaps"].forEach(function(k){
+["homeworks","birthdays","leaves","reminders","notifications","messages","favorites","teachers","issues","swaps"].forEach(function(k){
 obj[k] = Array.isArray(obj[k]) ? obj[k] : [];
 });
+obj.notifications = obj.notifications
+  .filter(function (n) { return n && typeof n === "object" && String(n.content || "").trim(); })
+  .map(function (n, i) {
+    return {
+      id: n.id || ("notice_" + (i + 1) + "_" + uid()),
+      title: String(n.title || "").trim() || "通知",
+      content: String(n.content || "").trim(),
+      createdAt: Number(n.createdAt) || Date.now(),
+      author: String(n.author || "").trim()
+    };
+  });
 if(!Array.isArray(obj.links)) obj.links = defaultLinks();
 obj.links.forEach(function(l, i){
 l.id = l.id || ("link_" + (i + 1) + "_" + uid());

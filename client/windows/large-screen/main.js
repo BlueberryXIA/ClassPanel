@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, safeStorage, shell } = require("electron");
+const { app, BrowserWindow, Menu, Tray, Notification, nativeImage, ipcMain, safeStorage, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -232,7 +232,8 @@ function createWindow() {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      backgroundThrottling: false
     }
   });
   Menu.setApplicationMenu(null);
@@ -313,6 +314,27 @@ ipcMain.handle("state:publish", (_event, data) => {
   return true;
 });
 ipcMain.handle("state:clear", () => { currentTimetable = null; return true; });
+ipcMain.handle("notification:show", (_event, payload) => {
+  try {
+    if (!Notification.isSupported()) return false;
+    const title = String((payload && payload.title) || "通知").trim() || "通知";
+    const body = String((payload && payload.body) || "").trim();
+    if (!body) return false;
+    const notification = new Notification({
+      title,
+      body,
+      icon: iconPng,
+      silent: false,
+      timeoutType: "default"
+    });
+    notification.on("click", showWindow);
+    notification.show();
+    return true;
+  } catch (error) {
+    console.error("[class-nest] notification failed:", error.message);
+    return false;
+  }
+});
 ipcMain.handle("window:minimize", () => { hideToTray(); return true; });
 ipcMain.handle("window:show", () => { showWindow(); return true; });
 ipcMain.handle("app:quit", () => { isQuitting = true; app.quit(); return true; });

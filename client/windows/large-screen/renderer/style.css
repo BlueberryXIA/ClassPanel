@@ -118,6 +118,14 @@ button{cursor:pointer}
 .leave-chip{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;background:#fff9f2;font-size:clamp(14px,.85vw,30px);font-weight:800;color:#5d4a44}
 .leave-chip .dot{width:8px;height:8px;border-radius:50%;background:#ffab86;flex:none}
 .leave-chip .meta{margin-left:auto;color:#9a7b6d;font-size:clamp(12px,.7vw,22px);font-weight:700;white-space:nowrap}
+.notification-list{display:flex;flex-direction:column;gap:8px;padding:clamp(10px,.7vw,18px) clamp(14px,1.1vw,28px) 0;max-height:clamp(130px,22vh,420px);overflow:auto}
+.notification-item{display:flex;align-items:flex-start;gap:12px;padding:clamp(10px,.75vw,18px) clamp(12px,.9vw,22px);border-radius:clamp(10px,.7vw,16px);background:linear-gradient(100deg,#fff2e4,#fffaf5);border:1.5px solid #ffc9a8;box-shadow:0 6px 18px rgba(239,147,91,.10)}
+.notification-main{flex:1;min-width:0}
+.notification-title{font-size:clamp(17px,.95vw,34px);line-height:1.4;font-weight:900;color:#7a3e25}
+.notification-content{margin-top:4px;font-size:clamp(15px,.82vw,28px);line-height:1.55;font-weight:700;color:#5f4b43;white-space:pre-wrap;overflow-wrap:anywhere}
+.notification-time{margin-top:5px;font-size:clamp(11px,.62vw,18px);font-weight:700;color:#a17d6b}
+.notification-check{flex:none;width:clamp(34px,2.2vw,52px);height:clamp(34px,2.2vw,52px);border-radius:50%;border:1.5px solid #e8b28e;background:#fffdf9;color:#3f9d73;font-size:clamp(18px,1.2vw,30px);font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;transition:.16s}
+.notification-check:hover{background:#eaf8ef;border-color:#82c89f;transform:scale(1.04)}
 .remind-list{flex:1;min-height:0;overflow:auto;padding:clamp(10px,.8vw,20px) clamp(14px,1.1vw,28px) clamp(16px,1.2vw,30px);display:flex;flex-direction:column;gap:clamp(8px,.6vw,14px)}
 .remind-item{display:flex;gap:10px;padding:clamp(9px,.7vw,16px) clamp(10px,.8vw,18px);border-radius:clamp(10px,.8vw,16px);background:linear-gradient(100deg,#fff8ec,#fffdf8);border:1px solid #f5e5d3;font-size:clamp(16px,.95vw,34px);line-height:1.5;font-weight:700;color:#5a473f}
 .remind-item.done{opacity:.46;text-decoration:line-through}

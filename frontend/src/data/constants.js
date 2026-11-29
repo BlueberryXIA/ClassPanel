@@ -108,6 +108,13 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-29", ver:"v3.2", title:"实时通知推送", items:[
+"管理员可在设置页发送实时通知，标题留空默认为「通知」。",
+"大屏客户端每分钟轮询通知，收到新通知时调用 Windows 消息通知接口弹出。",
+"实时通知显示在每日提醒面板最顶部，每行末尾提供勾选按钮关闭通知。",
+"通知关闭状态保存在本机，轮询刷新后不会重新出现。",
+"大屏客户端更新到 1.0.2。"
+]},
 { date:"2026-11-29", ver:"v3.1", title:"ClassIsland 课表同步插件", items:[
 "新增大屏客户端本机课表接口：http://127.0.0.1:32123/timetable，只监听本机。",
 "新增 ClassIsland 插件，自动读取大屏客户端的课程表并写入 ClassIsland。",

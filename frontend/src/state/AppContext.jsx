@@ -383,6 +383,33 @@ export function AppProvider({ children }) {
     }
   }, [update]);
 
+  const sendNotification = useCallback((title, content) => {
+    const text = String(content || "").trim();
+    if (!text) return null;
+    const id = uid();
+    const now = Date.now();
+    const author = (sessionRef.current && sessionRef.current.account && (sessionRef.current.account.displayName || sessionRef.current.account.username)) || "";
+    update((draft) => {
+      draft.notifications = Array.isArray(draft.notifications) ? draft.notifications : [];
+      draft.notifications.unshift({
+        id,
+        title: String(title || "").trim() || "通知",
+        content: text,
+        createdAt: now,
+        author
+      });
+      return draft;
+    });
+    return id;
+  }, [update]);
+
+  const delNotification = useCallback((id) => {
+    update((draft) => {
+      draft.notifications = (draft.notifications || []).filter((n) => n.id !== id);
+      return draft;
+    });
+  }, [update]);
+
   const saveGuestPerms = useCallback((perms) => {
     update((draft) => {
       draft.settings.guestPerms = { ...DEFAULT_GUEST_PERMS, ...perms };
@@ -706,6 +733,7 @@ export function AppProvider({ children }) {
     addHomework, editHomework, delHomework,
     addLeave, toggleLeave, delLeave,
     addReminder, toggleReminder, delReminder,
+    sendNotification, delNotification,
     addMessage, delMessage,
     addQuote, delQuote, nextQuote, favQuote,
     addLink, delLink,
@@ -726,7 +754,7 @@ export function AppProvider({ children }) {
     boardDate, tokens, tokensLoading, toastState, className, classShort,
     loginClass, loginGuest, registerClass, logout, configureStorage, update, saveSettings, saveGuestPerms,
     saveHomeSubjects, addHomework, editHomework, delHomework, addLeave, toggleLeave, delLeave,
-    addReminder, toggleReminder, delReminder, addMessage, delMessage, addQuote, delQuote,
+    addReminder, toggleReminder, delReminder, sendNotification, delNotification, addMessage, delMessage, addQuote, delQuote,
     nextQuote, favQuote, addLink, delLink, addIssue, delIssue, replyIssue, resolveIssue,
     addStudent, editStudent, delStudent, addTeacher, editTeacher, delTeacher, addSwap, delSwap,
     setExpected, exportData, importData, resetAll, refreshTokens, createToken, revokeToken,

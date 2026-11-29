@@ -44,6 +44,7 @@ function initialPayload(className) {
     links: [],
     leaves: [],
     reminders: [],
+    notifications: [],
     messages: [],
     issues: [],
     swaps: [],

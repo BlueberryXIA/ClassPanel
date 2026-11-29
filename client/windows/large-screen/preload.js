@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("classNest", {
   apiRequest: (payload) => ipcRenderer.invoke("api:request", payload),
   publishTimetable: (payload) => ipcRenderer.invoke("state:publish", payload),
   clearTimetable: () => ipcRenderer.invoke("state:clear"),
+  showNotification: (payload) => ipcRenderer.invoke("notification:show", payload),
   minimizeToTray: () => ipcRenderer.invoke("window:minimize"),
   showWindow: () => ipcRenderer.invoke("window:show"),
   quit: () => ipcRenderer.invoke("app:quit"),
