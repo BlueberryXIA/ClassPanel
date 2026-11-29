@@ -201,7 +201,7 @@ color:#a89a92;font-size:calc(13px * var(--fs));font-weight:600;display:flex;flex
 .clock-date{font-size:calc(12px * var(--fs));color:#9387b3;font-weight:700;margin-top:8px}
 .clock-up{font-size:calc(11px * var(--fs));color:#a79dbb;font-weight:600;margin-top:12px;padding-top:9px;border-top:1px dashed #e7e0f5;font-variant-numeric:tabular-nums}
 /* 仪表盘右侧今日课表 */
-.home-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.home-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,18vw);gap:18px;align-items:start}
 .home-main{min-width:0}
 .home-side{position:sticky;top:80px;min-width:0}
 .tt-card{padding:16px 16px 13px;overflow:hidden}
@@ -261,7 +261,7 @@ padding:2px 9px;border-radius:999px;z-index:1;
 /* ============ 总览页 ============ */
 .board-grid{
 display:grid;
-grid-template-columns:minmax(0,1fr) 300px;
+grid-template-columns:minmax(0,1fr) minmax(300px,18vw);
 grid-template-rows:auto auto auto;
 grid-template-areas:"hw cal" "hw remind" "hw leave";
 gap:14px;align-items:start;
@@ -1076,42 +1076,49 @@ display:flex;align-items:center;gap:8px;max-width:86vw;
 }
 body{--fs:var(--fs-base)}
 body.board-display{--fs:calc(var(--fs-base) * var(--dfs))}
+@media (min-width:2200px) and (min-height:1200px){
+  body.board-display{--fs:calc(var(--fs-base) * var(--dfs) * 2)}
+}
+@media (min-width:3200px) and (min-height:1700px){
+  body.board-display{--fs:calc(var(--fs-base) * var(--dfs) * 3)}
+}
 /* ===== 显示模式：16:9 单屏、请假置顶、隐藏月历 ===== */
 body.board-display{overflow:hidden}
-body.board-display .shell{padding:8px 18px 10px;max-width:none}
+body.board-display .shell{padding:clamp(8px,0.5vw,18px) clamp(18px,1vw,40px) clamp(10px,0.6vw,22px);max-width:none}
 body.board-display .board-grid{
 height:calc(100vh - 68px);margin-top:46px;
-grid-template-columns:minmax(0,1fr) 300px;
+grid-template-columns:minmax(0,1fr) minmax(300px,18vw);
 grid-template-rows:auto minmax(0,1fr);
 grid-template-areas:"hw leave" "hw remind";
-gap:10px;
+gap:clamp(10px,0.7vw,24px);
 align-items:stretch;
 }
 body.board-display .area-cal{display:none}
-body.board-display .area-hw{grid-area:hw;display:flex;flex-direction:column;min-height:0;height:100%;padding:10px 14px 8px}
-body.board-display .area-remind{grid-area:remind;min-height:0;overflow:hidden;padding:10px 12px;display:flex;flex-direction:column}
+body.board-display .area-hw{grid-area:hw;display:flex;flex-direction:column;min-height:0;height:100%;padding:clamp(10px,0.7vw,22px) clamp(14px,1vw,30px) clamp(8px,0.5vw,16px)}
+body.board-display .area-remind{grid-area:remind;min-height:0;overflow:hidden;padding:clamp(10px,0.7vw,20px) clamp(12px,0.9vw,26px);display:flex;flex-direction:column}
 body.board-display .area-leave{grid-area:leave;padding:7px 12px 8px}
 body.board-display .area-leave .card-hd{margin-bottom:5px}
-body.board-display .area-leave .card-hd h2{font-size:calc(14px * var(--fs))}
-body.board-display .lv-stat .stat b{font-size:calc(19px * var(--fs))}
-body.board-display .lv-stat .stat span{font-size:calc(9px * var(--fs))}
+body.board-display .area-leave .card-hd h2{font-size:calc(18px * var(--fs))}
+body.board-display .lv-stat .stat b{font-size:calc(24px * var(--fs))}
+body.board-display .lv-stat .stat span{font-size:calc(12px * var(--fs))}
 body.board-display .leave-list{margin-top:4px;gap:10px;padding:1px 0 4px}
-body.board-display .leave-chip{padding:0;font-size:calc(11px * var(--fs))}
+body.board-display .leave-chip{padding:0;font-size:calc(13px * var(--fs))}
 body.board-display .area-hw>.card-hd{margin-bottom:4px;flex:none}
 body.board-display #hwArea{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;padding:0 6px 0 0}
 body.board-display .hw-cols{display:block}
 body.board-display .hw-col{display:block}
-body.board-display .subj-group{grid-template-columns:54px minmax(0,1fr);gap:12px;padding:1px 0 5px;margin:0 0 4px;border:0;break-inside:avoid}
-body.board-display .subj-chip{font-size:calc(14px * var(--fs));padding:5px 3px;border-radius:8px}
+body.board-display .subj-group{grid-template-columns:clamp(54px,4.6vw,170px) minmax(0,1fr);gap:clamp(12px,0.8vw,26px);padding:1px 0 5px;margin:0 0 4px;border:0;break-inside:avoid}
+body.board-display .subj-chip{font-size:calc(18px * var(--fs));padding:5px 3px;border-radius:8px}
 body.board-display .hw-item{background:none!important;border:0!important;box-shadow:none!important;padding:3px 8px 3px 12px!important;margin:0!important;border-radius:0!important;gap:8px;min-height:0;white-space:nowrap}
-body.board-display .hw-title,body.board-display .hw-title-input{font-size:calc(15px * var(--fs));line-height:1.5;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.board-display .hw-title,body.board-display .hw-title-input{font-size:calc(22px * var(--fs));line-height:1.5;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.board-display .hw-body{min-width:0;flex:1;overflow:hidden;padding-left:2px}
 body.board-display .hw-title-input{background:transparent;padding:2px 0;border:0;margin-left:0;width:100%;line-height:1.6}
 body.board-display .hw-meta{gap:5px}
-body.board-display .hw-chip{background:none;border:0;padding:0;font-size:calc(9.5px * var(--fs))}
+body.board-display .hw-chip{background:none;border:0;padding:0;font-size:calc(13px * var(--fs))}
 body.board-display .hw-body{gap:0}
 body.board-display .hw-del,body.board-display .hw-tail,body.board-display .hw-add-panel{display:none!important}
 body.board-display .area-leave .mini-empty{margin-top:2px}
+body.board-display .remind-item{font-size:calc(14.5px * var(--fs));padding:calc(7px * var(--fs)) calc(9px * var(--fs))}
 body.board-display .area-remind .remind-list{max-height:none;flex:1;min-height:0;overflow-y:auto;margin-top:8px}
 body.board-display .board-tools{position:fixed;z-index:60;right:18px;top:10px;display:flex;gap:7px;align-items:center}
 body.board-display .board-exit{position:static}
