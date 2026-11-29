@@ -66,6 +66,8 @@ function createApp() {
     }
   });
 
+  app.use("/api/public", require("./routes/public").createPublicRouter({ localMode }));
+
   if (localMode) {
     app.use("/api", localRouter);
   } else {

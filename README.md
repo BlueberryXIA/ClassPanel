@@ -168,6 +168,23 @@ node src/server.js -local
 
 ---
 
+## 公开作业查看
+
+登录页第一个入口为「作业查看」，无需账号、令牌或其他凭据：
+
+1. 选择班级；
+2. 查看该班近三日作业（含今天、昨天、前天）；
+3. 上次选择的班级写入浏览器 Cookie，下次打开登录页时默认选中「作业查看」并预选该班级，但仍需点击查看，不会自动进入。
+
+公开接口只返回启用班级的名称和作业的必要字段，不返回学生、请假、提醒、账号等班级数据：
+
+```text
+GET /api/public/classes
+GET /api/public/classes/:classId/homeworks
+```
+
+---
+
 ## Windows 大屏客户端
 
 源码位于 [`client/windows/large-screen`](client/windows/large-screen)。
@@ -348,7 +365,7 @@ http://127.0.0.1:32123/timetable
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.2`：
+完整版本记录见应用内「开发」页；当前为 `v3.3`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

@@ -1320,3 +1320,22 @@ background-image:radial-gradient(rgba(255,243,228,.05) 1px,transparent 1px);back
 .notice-author{font-size:calc(10.5px * var(--fs));font-weight:700;color:#a08477}
 .notice-content{margin-top:3px;font-size:calc(12px * var(--fs));line-height:1.65;color:#75635c;white-space:pre-wrap;overflow-wrap:anywhere}
 .notice-time{margin-top:4px;font-size:calc(10px * var(--fs));font-weight:700;color:#a48f85}
+
+/* ============ 公开作业查看 ============ */
+.public-hw-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;margin-top:13px}
+.public-hw-toolbar .MuiFormHelperText-root{margin-left:2px;font-size:calc(10.5px * var(--fs));color:#8b776d}
+.public-hw-result{margin-top:4px;border:1px solid #f0dfd1;border-radius:16px;background:#fffaf4;padding:10px 12px;max-height:40vh;overflow:auto}
+.public-hw-result-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:3px 2px 8px;border-bottom:1px dashed #efddcf}
+.public-hw-result-hd b{display:block;font-size:calc(14px * var(--fs));color:#5b4640}
+.public-hw-result-hd span{display:block;margin-top:2px;font-size:calc(10.5px * var(--fs));color:#9c8577;font-weight:700}
+.public-hw-result-hd em{font-style:normal;font-size:calc(10.5px * var(--fs));font-weight:800;color:#a85232;white-space:nowrap}
+.public-hw-day{padding-top:9px}
+.public-hw-dayhd{display:flex;align-items:center;gap:7px;margin-bottom:4px}
+.public-hw-dayhd b{font-size:calc(12px * var(--fs));color:#a85232}
+.public-hw-dayhd span{font-size:calc(9.5px * var(--fs));color:#a58e80;font-weight:700}
+.public-hw-item{display:flex;align-items:flex-start;gap:7px;padding:6px 7px;border-radius:9px;background:#fffdf9;margin-top:4px}
+.public-hw-subject{flex:none;padding:2px 6px;border-radius:6px;background:#fff0e5;color:#a85232;font-size:calc(9.5px * var(--fs));font-weight:900;line-height:1.5}
+.public-hw-title{flex:1;min-width:0;font-size:calc(11.5px * var(--fs));line-height:1.55;color:#5f4b43;font-weight:700;overflow-wrap:anywhere}
+.public-hw-minutes{flex:none;font-size:calc(9.5px * var(--fs));color:#9a8275;font-weight:700;line-height:1.6}
+.public-hw-placeholder{margin-top:12px;padding:18px 14px;border:1px dashed #ead7c8;border-radius:14px;background:#fffaf4;text-align:center;font-size:calc(11px * var(--fs));color:#9a8579;font-weight:700}
+@media(max-width:560px){.public-hw-toolbar{grid-template-columns:1fr}.public-hw-result{max-height:none}}

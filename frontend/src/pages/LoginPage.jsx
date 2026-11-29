@@ -1,15 +1,72 @@
-import React, { useState } from "react";
-import { Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from "@mui/material";
+import React, { useEffect, useState } from "react";
+import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
+import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import AddHomeRoundedIcon from "@mui/icons-material/AddHomeRounded";
 import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
+import { apiRequest } from "../api.js";
 import { useApp } from "../state/AppContext.jsx";
 
 const tabs = [
+  { key: "homework", label: "作业查看", icon: <MenuBookRoundedIcon fontSize="small" /> },
   { key: "admin", label: "班级管理员", icon: <LockOpenRoundedIcon fontSize="small" /> },
   { key: "member", label: "普通账号", icon: <PersonOutlineRoundedIcon fontSize="small" /> },
   { key: "register", label: "注册班级", icon: <AddHomeRoundedIcon fontSize="small" /> }
 ];
+
+const HOMEWORK_CLASS_COOKIE = "classnest_homework_class";
+
+function readCookieValue(name) {
+  try {
+    const prefix = name + "=";
+    const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
+    return item ? decodeURIComponent(item.slice(prefix.length)) : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function writeCookieValue(name, value) {
+  try {
+    document.cookie = name + "=" + encodeURIComponent(value) + "; Max-Age=31536000; Path=/; SameSite=Lax";
+  } catch (_) { /* ignore */ }
+}
+
+function clearCookieValue(name) {
+  try {
+    document.cookie = name + "=; Max-Age=0; Path=/; SameSite=Lax";
+  } catch (_) { /* ignore */ }
+}
+
+function readHomeworkClassCookie() {
+  return readCookieValue(HOMEWORK_CLASS_COOKIE);
+}
+
+function publicDateLabel(date) {
+  const d = new Date(String(date) + "T00:00:00");
+  if (isNaN(d.getTime())) return date;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const diff = Math.round((today - day) / 86400000);
+  if (diff === 0) return "今天";
+  if (diff === 1) return "昨天";
+  if (diff === 2) return "前天";
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日";
+}
+
+function groupPublicHomeworks(homeworks) {
+  const groups = [];
+  (Array.isArray(homeworks) ? homeworks : []).forEach((item) => {
+    let group = groups.find((g) => g.date === item.date);
+    if (!group) {
+      group = { date: item.date, items: [] };
+      groups.push(group);
+    }
+    group.items.push(item);
+  });
+  return groups;
+}
 
 export default function LoginPage() {
   const { loginClass, registerClass, appConfig, configureStorage, refreshConfig } = useApp();
@@ -18,7 +75,13 @@ export default function LoginPage() {
   const storageError = isLocal && appConfig.storageConfigured ? (appConfig.storageError || "") : "";
   const firstSetup = isLocal && appConfig.storageConfigured && !appConfig.classExists;
   const visibleTabs = isLocal ? tabs.filter((t) => t.key !== "register") : tabs;
-  const [tab, setTab] = useState("admin");
+  const [tab, setTab] = useState("homework");
+  const [publicClasses, setPublicClasses] = useState([]);
+  const [publicClassId, setPublicClassId] = useState(() => readHomeworkClassCookie());
+  const [publicClassesLoading, setPublicClassesLoading] = useState(false);
+  const [publicBusy, setPublicBusy] = useState(false);
+  const [publicError, setPublicError] = useState("");
+  const [publicData, setPublicData] = useState(null);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState({ admin: "", member: "", register: "" });
   const [admin, setAdmin] = useState({ username: "", password: "" });
@@ -31,6 +94,60 @@ export default function LoginPage() {
   const [storageErr, setStorageErr] = useState("");
 
   const setError = (key, message) => setErr((prev) => ({ ...prev, [key]: message }));
+
+  useEffect(() => {
+    if (tab !== "homework") return undefined;
+    let alive = true;
+    setPublicClassesLoading(true);
+    setPublicError("");
+    apiRequest("/public/classes", { public: true })
+      .then((data) => {
+        if (!alive) return;
+        const list = Array.isArray(data && data.classes) ? data.classes : [];
+        setPublicClasses(list);
+        const saved = readHomeworkClassCookie();
+        if (saved && list.some((item) => String(item.id) === String(saved))) {
+          setPublicClassId(saved);
+        } else if (saved) {
+          clearCookieValue(HOMEWORK_CLASS_COOKIE);
+          setPublicClassId("");
+        }
+      })
+      .catch((e2) => {
+        if (alive) setPublicError(e2.message || "班级列表加载失败");
+      })
+      .finally(() => {
+        if (alive) setPublicClassesLoading(false);
+      });
+    return () => { alive = false; };
+  }, [tab]);
+
+  function choosePublicClass(value) {
+    setPublicClassId(value);
+    setPublicData(null);
+    setPublicError("");
+    if (value) writeCookieValue(HOMEWORK_CLASS_COOKIE, value);
+    else clearCookieValue(HOMEWORK_CLASS_COOKIE);
+  }
+
+  async function submitPublicHomework(e) {
+    e.preventDefault();
+    setPublicError("");
+    if (!publicClassId) {
+      setPublicError("请先选择班级");
+      return;
+    }
+    setPublicBusy(true);
+    try {
+      const data = await apiRequest("/public/classes/" + encodeURIComponent(publicClassId) + "/homeworks", { public: true });
+      setPublicData(data);
+      writeCookieValue(HOMEWORK_CLASS_COOKIE, publicClassId);
+    } catch (e2) {
+      setPublicError(e2.message || "作业加载失败");
+    } finally {
+      setPublicBusy(false);
+    }
+  }
 
   async function submitAdmin(e) {
     e.preventDefault();
@@ -263,6 +380,58 @@ export default function LoginPage() {
                 </Button>
               ))}
             </Stack>
+
+            {tab === "homework" && (
+              <Box className="login-panel on" component="form" id="publicHomeworkForm" onSubmit={submitPublicHomework}>
+                <Typography className="login-hint">无需账号或令牌。选择班级后可查看近三日作业；上次选择会保存在本机浏览器 Cookie 中。</Typography>
+                <Box className="public-hw-toolbar">
+                  <TextField
+                    select size="small" label="选择班级" value={publicClassId}
+                    onChange={(e) => choosePublicClass(e.target.value)}
+                    disabled={publicClassesLoading}
+                    helperText={publicClassesLoading ? "正在加载班级…" : publicClasses.length ? "最近选择会作为下次默认值" : "暂无可用班级"}
+                  >
+                    <MenuItem value="">请选择班级</MenuItem>
+                    {publicClasses.map((item) => (
+                      <MenuItem key={item.id} value={String(item.id)}>{item.name}</MenuItem>
+                    ))}
+                  </TextField>
+                  <Button className="btn" type="submit" disabled={publicBusy || !publicClassId} sx={{ whiteSpace: "nowrap" }}>
+                    {publicBusy ? "加载中…" : "查看近三日作业"}
+                  </Button>
+                </Box>
+                <Typography className="login-err">{publicError}</Typography>
+                {publicData ? (
+                  <Box className="public-hw-result">
+                    <Box className="public-hw-result-hd">
+                      <Box>
+                        <b>{publicData.class ? publicData.class.name : "班级作业"}</b>
+                        <span>{publicData.range ? publicData.range.from + " 至 " + publicData.range.to : ""}</span>
+                      </Box>
+                      <em>{publicData.homeworks && publicData.homeworks.length ? publicData.homeworks.length + " 项" : "暂无作业"}</em>
+                    </Box>
+                    {publicData.homeworks && publicData.homeworks.length ? (
+                      groupPublicHomeworks(publicData.homeworks).map((group) => (
+                        <Box className="public-hw-day" key={group.date}>
+                          <Box className="public-hw-dayhd"><b>{publicDateLabel(group.date)}</b><span>{group.date}</span></Box>
+                          {group.items.map((item) => (
+                            <Box className="public-hw-item" key={item.id || group.date + "-" + item.title}>
+                              <span className="public-hw-subject">{item.subject}</span>
+                              <span className="public-hw-title">{item.title}</span>
+                              {item.minutes ? <span className="public-hw-minutes">{item.minutes} 分钟</span> : null}
+                            </Box>
+                          ))}
+                        </Box>
+                      ))
+                    ) : (
+                      <Box className="mini-empty">近三日暂无作业</Box>
+                    )}
+                  </Box>
+                ) : (
+                  <Box className="public-hw-placeholder">选择班级后，这里会显示近三日的作业内容。</Box>
+                )}
+              </Box>
+            )}
 
             {tab === "admin" && (
               <Box className="login-panel on" component="form" id="classLoginForm" onSubmit={submitAdmin}>
