@@ -9,3 +9,5 @@ app/build/
 .gradle-home/
 *.jks
 *.keystore
+keystore.properties
+keystore/

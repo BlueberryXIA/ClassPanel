@@ -1,4 +1,4 @@
-package com.blueberry.classnest.phone;
+package classpanel.blueberrycloud.xyz;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;

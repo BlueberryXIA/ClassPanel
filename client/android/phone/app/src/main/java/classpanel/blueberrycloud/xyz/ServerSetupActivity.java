@@ -1,4 +1,4 @@
-package com.blueberry.classnest.phone;
+package classpanel.blueberrycloud.xyz;
 
 import android.app.Activity;
 import android.content.Intent;

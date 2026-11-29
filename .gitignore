@@ -37,3 +37,7 @@ backend/client-updates/*.zip
 .gradle-home/
 .android-home/
 .android-user/
+
+# Android signing
+client/android/phone/keystore.properties
+client/android/phone/keystore/

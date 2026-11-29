@@ -40,6 +40,15 @@ http://192.168.1.10:5173   # 独立静态前端，API 在 3001
 
 局域网内使用的是 HTTP，Android 已允许明文流量；如使用自签名 HTTPS，证书校验会失败。
 
+## 包名与签名
+
+- Application ID / namespace：`classpanel.blueberrycloud.xyz`
+- 签名密钥别名：`classpanel.blueberrycloud.xyz`
+- 证书主题：`CN=classpanel.blueberrycloud.xyz, OU=ClassPanel, O=BlueberryCloud, C=CN`
+- 证书 SHA-256：`FF:D2:EB:65:58:34:CA:87:91:DD:A2:E1:9A:C7:57:4D:38:FE:BA:39:77:39:EE:34:64:E8:82:71:1A:C4:9F:D0`
+
+私钥和密码文件不提交仓库，请离线备份 `keystore/classpanel-blueberrycloud.jks` 与 `keystore.properties`。更换包名后与旧测试版不是同一个应用，需要先卸载旧版再安装。
+
 ## 构建
 
 需要 JDK 17 和 Android SDK 35：

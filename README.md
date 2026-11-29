@@ -202,6 +202,10 @@ http://192.168.1.10:5173   # 独立静态前端，API 在 3001
 
 安装包：[ClassNest-Phone-1.0.0.apk](client/android/phone/ClassNest-Phone-1.0.0.apk)
 
+- 包名 / Application ID：`classpanel.blueberrycloud.xyz`
+- 签名证书：`CN=classpanel.blueberrycloud.xyz, OU=ClassPanel, O=BlueberryCloud, C=CN`
+- 公钥证书：[signing/classpanel-blueberrycloud.crt](client/android/phone/signing/classpanel-blueberrycloud.crt)
+
 Android 侧服务器地址填写网页访问地址。更多构建说明见 [`client/android/phone/README.md`](client/android/phone/README.md)。
 
 ---
@@ -403,7 +407,7 @@ http://127.0.0.1:32123/timetable
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.5`：
+完整版本记录见应用内「开发」页；当前为 `v3.6`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

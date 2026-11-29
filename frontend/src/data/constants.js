@@ -108,6 +108,12 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-29", ver:"v3.6", title:"Android 包名与签名调整", items:[
+"Android Application ID 和 Java namespace 改为 classpanel.blueberrycloud.xyz。",
+"生成 CN=classpanel.blueberrycloud.xyz 的正式签名密钥并重新签名 APK。",
+"公钥证书加入 signing 目录，私钥与密码文件不提交仓库。",
+"APK 包名和新签名已验证。"
+]},
 { date:"2026-11-29", ver:"v3.5", title:"网页统一客户端图标", items:[
 "网页 favicon、浏览器标签图标和 Apple Touch 图标改用大屏/安卓客户端同款图标。",
 "登录页左上角图标和顶栏班级标识改用同款图标。",
