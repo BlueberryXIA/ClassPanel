@@ -1,11 +1,11 @@
-# ClassPanel · 班级管理系统
+# 班级小窝
 
-ClassPanel 是一个面向班级日常管理的多班级系统，包含作业、请假、提醒、班级日志、工具箱、回声洞、设置与反馈。项目已从单文件 HTML 重构为**前后端分离**架构：
+班级小窝是一个面向班级日常管理的多班级系统，包含作业、请假、提醒、班级日志、工具箱、回声洞、设置与反馈。项目已从单文件 HTML 重构为**前后端分离**架构：
 
 - 前端：React 18 + Vite + **MUI（Material UI）**，保留原有暖色主题、圆角、布局和交互风格。
-- 后端：Node.js + Express + **MySQL Community 8.4**；另支持 `-local` 单机模式，使用 **SQLite**。
+- 后端：Node.js + Express + **MySQL Community 8.4**；另支持 `-local` 单机模式，使用 **SQLite 或 Supabase**。
 - 账号体系：总管理员 / 班级主账号 / 班级管理员 / 普通账号 / 令牌登录客户端。
-- 数据：云端模式保存到 MySQL；本机单机模式保存到 SQLite；浏览器只保留本机缓存，服务器为权威数据源。
+- 数据：云端模式保存到 MySQL；本机单机模式保存到 SQLite 或 Supabase；浏览器只保留本机缓存，服务器为权威数据源。
 
 > 当前配置面向本机开发环境，使用 HTTP 和本地 MySQL，不是正式生产服务器。正式部署前请更换强密码、HTTPS、反向代理和独立数据库账号。
 
@@ -14,7 +14,7 @@ ClassPanel 是一个面向班级日常管理的多班级系统，包含作业、
 ## 目录结构
 
 ```text
-ClassPanel/
+班级小窝/
 ├─ backend/                     # Express + MySQL 后端
 │  ├─ src/
 │  │  ├─ app.js                # API 入口与中间件
@@ -295,7 +295,7 @@ node src/server.js -local
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v2.9`：
+完整版本记录见应用内「开发」页；当前为 `v2.10`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

@@ -46,7 +46,7 @@ export default function AppShell() {
             </Avatar>
             <Box>
               <Typography className="nm" id="brandName">{classLabel}</Typography>
-              <Typography className="tm">CLASS HOME</Typography>
+              <Typography className="tm">班级小窝</Typography>
             </Box>
           </Box>
           <Stack direction="row" className="nav" id="nav" spacing={0.5}>

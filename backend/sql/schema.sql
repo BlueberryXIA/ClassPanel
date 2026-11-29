@@ -1,4 +1,4 @@
--- ClassPanel MySQL Community 8.4 schema
+-- 班级小窝 MySQL Community 8.4 schema
 -- 首次部署：node scripts/init-db.js
 
 CREATE TABLE IF NOT EXISTS super_admins (

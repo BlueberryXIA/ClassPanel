@@ -5,7 +5,7 @@
   "engines": {
     "node": ">=24"
   },
-  "description": "ClassPanel 后端：MySQL 云端模式 / SQLite 本机单机模式 + Express",
+  "description": "班级小窝后端：MySQL 云端模式 / SQLite 或 Supabase 本机模式 + Express",
   "main": "src/server.js",
   "scripts": {
     "dev": "node --watch src/server.js",

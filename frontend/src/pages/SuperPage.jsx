@@ -265,7 +265,7 @@ export default function SuperPage() {
         <Box sx={{ width: 46, height: 46, borderRadius: 2.5, display: "grid", placeItems: "center", background: "linear-gradient(140deg,#ff9d7d,#ffcf6b)", color: "#fff", fontWeight: 900 }}>总</Box>
         <Box>
           <Typography sx={{ fontSize: 20, fontWeight: 900 }}>总管理员控制台</Typography>
-          <Typography sx={{ fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>ClassPanel · MySQL · 全部班级</Typography>
+          <Typography sx={{ fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>班级小窝 · MySQL · 全部班级</Typography>
         </Box>
         <Box sx={{ flex: 1 }} />
         <Typography sx={{ fontSize: 12, color: "#7b6660", fontWeight: 700 }}>{session.account && (session.account.displayName || session.account.username)}</Typography>

@@ -125,7 +125,7 @@ export default function LoginPage() {
     <Box className="login-gate">
       <Box className="login-card">
         <Box className="login-logo">班</Box>
-        <Typography component="h1">班级管理系统</Typography>
+        <Typography component="h1">班级小窝</Typography>
         <Typography className="login-sub">
           {needsStorage ? "本机单机模式 · 选择数据存储方式" : storageError ? "本机单机模式 · 数据库连接异常" : firstSetup ? "本机单机模式 · 首次设置" : isLocal ? "本机单机模式 · " + (appConfig.storageMode === "supabase" ? "Supabase 数据库" : "本地 SQLite") : "班级数据由 MySQL 服务器统一保存"}
         </Typography>
