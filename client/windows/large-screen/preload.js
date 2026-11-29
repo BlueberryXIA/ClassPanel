@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld("classNest", {
   saveConfig: (payload) => ipcRenderer.invoke("config:save", payload),
   clearConfig: () => ipcRenderer.invoke("config:clear"),
   apiRequest: (payload) => ipcRenderer.invoke("api:request", payload),
+  publishTimetable: (payload) => ipcRenderer.invoke("state:publish", payload),
+  clearTimetable: () => ipcRenderer.invoke("state:clear"),
   minimizeToTray: () => ipcRenderer.invoke("window:minimize"),
   showWindow: () => ipcRenderer.invoke("window:show"),
   quit: () => ipcRenderer.invoke("app:quit"),

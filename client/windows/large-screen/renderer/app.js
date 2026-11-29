@@ -149,7 +149,10 @@ async function loginWithToken({ silent = false } = {}) {
     state.lastError = "";
     await desktop.saveConfig({ server, token });
     loadCachedState();
-    if (state.payload) render();
+    if (state.payload) {
+      render();
+      publishTimetable().catch(() => {});
+    }
     await refreshState(false);
     showDisplay();
     startPolling();
@@ -200,6 +203,7 @@ async function refreshState(background = false) {
     setConnection(true, "已连接");
     saveCachedState();
     render();
+    publishTimetable().catch(() => {});
   } catch (error) {
     state.lastError = String((error && error.message) || error);
     setConnection(false, background ? "连接中断，使用缓存" : "连接失败");
@@ -208,6 +212,88 @@ async function refreshState(background = false) {
   } finally {
     state.pollBusy = false;
   }
+}
+
+const WEEKDAY_LABELS = ["", "周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+
+function timeToMinutes(value) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value || ""));
+  if (!m) return 0;
+  return Number(m[1]) * 60 + Number(m[2]);
+}
+
+function buildWeek(payload) {
+  const subjects = Array.isArray(payload.subjects) ? payload.subjects : [];
+  const templates = Array.isArray(payload.timetableTemplates) ? payload.timetableTemplates : [];
+  const weekTemplates = payload.weekTemplates || {};
+  const daySchedules = payload.daySchedules || {};
+  const subjectMap = new Map(subjects.map((s) => [s.id, s]));
+  const templateMap = new Map(templates.map((t) => [t.id, t]));
+  const today = new Date();
+  const week = [];
+  for (let weekday = 1; weekday <= 7; weekday += 1) {
+    const jsDay = weekday % 7;
+    const candidates = Object.keys(daySchedules)
+      .map((date) => ({ date, data: daySchedules[date] }))
+      .filter((item) => {
+        const d = new Date(item.date + "T00:00:00");
+        return !isNaN(d.getTime()) && d.getDay() === jsDay;
+      })
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const schedule = candidates.length ? candidates[candidates.length - 1] : null;
+    const templateId = (schedule && schedule.data && schedule.data.templateId) || weekTemplates[String(weekday)] || "";
+    const template = templateMap.get(templateId) || null;
+    const courses = (schedule && schedule.data && schedule.data.courses) || {};
+    const slots = template && Array.isArray(template.slots)
+      ? template.slots.slice().sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start)).map((slot) => {
+          const kind = ["course", "selfstudy", "break", "lunch"].includes(slot.type) ? slot.type : "course";
+          let subject = "";
+          let teacher = "";
+          let label = slot.label || "";
+          if (kind === "course") {
+            const selected = subjectMap.get(courses[slot.id]);
+            if (selected) {
+              subject = selected.name || "";
+              teacher = selected.teacher || "";
+            }
+          } else if (kind === "selfstudy") {
+            subject = "自习";
+          } else if (kind === "lunch") {
+            label = label || "午休";
+          } else if (kind === "break") {
+            label = label || "课间";
+          }
+          return {
+            start: slot.start || "",
+            end: slot.end || "",
+            kind,
+            subject,
+            teacher,
+            label
+          };
+        }).filter((slot) => slot.start && slot.end)
+      : [];
+    week.push({
+      weekday,
+      label: WEEKDAY_LABELS[weekday],
+      templateId,
+      templateName: template ? template.name || "" : "",
+      slots
+    });
+  }
+  return week;
+}
+
+async function publishTimetable() {
+  if (!desktop || !state.payload) return;
+  const week = buildWeek(state.payload);
+  const updatedAt = new Date(state.lastSync || Date.now()).toISOString();
+  await desktop.publishTimetable({
+    className: (state.payload.settings && state.payload.settings.className) || state.className || "班级",
+    classId: state.classId,
+    updatedAt,
+    week
+  });
 }
 
 function renderHeader() {
@@ -379,6 +465,7 @@ $("switchBtn").addEventListener("click", () => {
   stopPolling();
   state.jwt = "";
   state.payload = null;
+  if (desktop) desktop.clearTimetable();
   showLogin();
 });
 $("updateBtn").addEventListener("click", () => {

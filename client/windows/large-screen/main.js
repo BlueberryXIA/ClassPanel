@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, Tray, nativeImage, ipcMain, safeStorage, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const http = require("node:http");
 const { autoUpdater } = require("electron-updater");
 
 app.setAppUserModelId("com.blueberry.classnest.large-screen");
@@ -15,6 +16,9 @@ let tray = null;
 let isQuitting = false;
 let updateTimer = null;
 let savedConfig = { server: "", token: "" };
+let currentTimetable = null;
+let localApi = null;
+const LOCAL_API_PORT = 32123;
 
 const iconPng = path.join(__dirname, "assets", "icon-32.png");
 const iconWindow = path.join(__dirname, "assets", process.platform === "win32" ? "icon.ico" : "icon.png");
@@ -163,6 +167,57 @@ function createTray() {
   });
 }
 
+function writeJson(res, status, data) {
+  const body = JSON.stringify(data);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(body),
+    "Cache-Control": "no-store",
+    "Access-Control-Allow-Origin": "*"
+  });
+  res.end(body);
+}
+
+function startLocalApi() {
+  if (localApi) return;
+  localApi = http.createServer((req, res) => {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, OPTIONS" });
+      res.end();
+      return;
+    }
+    if (req.method !== "GET") {
+      writeJson(res, 405, { ok: false, error: "method_not_allowed" });
+      return;
+    }
+    if (req.url === "/" || req.url === "/health") {
+      writeJson(res, 200, {
+        ok: true,
+        service: "class-nest-bigscreen",
+        hasTimetable: !!currentTimetable,
+        className: currentTimetable ? currentTimetable.className : null,
+        updatedAt: currentTimetable ? currentTimetable.updatedAt : null
+      });
+      return;
+    }
+    if (req.url === "/timetable") {
+      if (!currentTimetable) {
+        writeJson(res, 503, { ok: false, error: "timetable_not_ready", message: "大屏客户端还没有读取到课程表" });
+        return;
+      }
+      writeJson(res, 200, { ok: true, ...currentTimetable });
+      return;
+    }
+    writeJson(res, 404, { ok: false, error: "not_found" });
+  });
+  localApi.on("error", (error) => {
+    console.error("[class-nest] local timetable API failed:", error.message);
+  });
+  localApi.listen(LOCAL_API_PORT, "127.0.0.1", () => {
+    console.log(`[class-nest] timetable API: http://127.0.0.1:${LOCAL_API_PORT}/timetable`);
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1920,
@@ -207,6 +262,7 @@ app.whenReady().then(() => {
   savedConfig = readSavedConfig();
   createWindow();
   createTray();
+  startLocalApi();
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on("checking-for-update", () => sendUpdateStatus({ state: "checking", message: "正在检查更新…" }));
@@ -224,6 +280,10 @@ app.on("window-all-closed", () => { /* keep running in tray */ });
 app.on("before-quit", () => {
   isQuitting = true;
   if (updateTimer) clearInterval(updateTimer);
+  if (localApi) {
+    try { localApi.close(); } catch (_) { /* ignore */ }
+    localApi = null;
+  }
 });
 
 ipcMain.handle("config:get", () => ({ ...savedConfig, version: app.getVersion() }));
@@ -242,6 +302,17 @@ ipcMain.handle("config:clear", () => {
   return { ok: true };
 });
 ipcMain.handle("api:request", (_event, params) => apiRequest(params || {}));
+ipcMain.handle("state:publish", (_event, data) => {
+  if (!data || !data.week) return false;
+  currentTimetable = {
+    className: String(data.className || "班级"),
+    classId: data.classId ? Number(data.classId) : null,
+    updatedAt: String(data.updatedAt || new Date().toISOString()),
+    week: data.week
+  };
+  return true;
+});
+ipcMain.handle("state:clear", () => { currentTimetable = null; return true; });
 ipcMain.handle("window:minimize", () => { hideToTray(); return true; });
 ipcMain.handle("window:show", () => { showWindow(); return true; });
 ipcMain.handle("app:quit", () => { isQuitting = true; app.quit(); return true; });

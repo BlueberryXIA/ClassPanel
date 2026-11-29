@@ -195,6 +195,31 @@ npm run build:win
 
 ---
 
+## ClassIsland 课表同步插件
+
+插件源码位于 [`classisland-plugin`](classisland-plugin)，安装包位于：
+
+[classisland-plugin/cipx/ClassIsland.ClassNestSync.cipx](classisland-plugin/cipx/ClassIsland.ClassNestSync.cipx)
+
+使用前需要先启动 Windows 大屏客户端并登录。客户端会在本机提供：
+
+```text
+http://127.0.0.1:32123/timetable
+```
+
+插件每 15 秒读取一次课表并同步到 ClassIsland：
+
+| 班级小窝 | ClassIsland |
+| --- | --- |
+| 课程 | 课程 |
+| 自习 | 课程，科目「自习」 |
+| 课间 | 课间 |
+| 午休 | 课间，课间名称「午休」 |
+
+插件会创建 7 个以 `[班级小窝] 周X` 命名的课表，并自动按星期启用；重新同步只替换这些课表，不删除其他课表。详细说明见 [`classisland-plugin/README.md`](classisland-plugin/README.md)。
+
+---
+
 ## 账号与权限
 
 | 身份 | 入口 | 注册方式 | 能力 |
@@ -322,7 +347,7 @@ npm run build:win
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.0`：
+完整版本记录见应用内「开发」页；当前为 `v3.1`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

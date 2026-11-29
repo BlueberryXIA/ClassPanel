@@ -24,3 +24,9 @@ backend/client-updates/*.exe
 backend/client-updates/*.yml
 backend/client-updates/*.blockmap
 backend/client-updates/*.zip
+
+# local tool caches
+.dotnet/
+.dotnet-home/
+.dotnet-install.sh
+.classisland-tree.json

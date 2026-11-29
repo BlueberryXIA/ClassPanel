@@ -1,0 +1,8 @@
+bin/
+obj/
+.nuget/
+.nuget-data/
+.nuget-home/
+.home/
+.tmp/
+*.user

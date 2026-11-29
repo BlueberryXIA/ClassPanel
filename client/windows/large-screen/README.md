@@ -33,6 +33,16 @@ npm run token:create -- --class "班级名称" --label "教室大屏" --days 0
 
 客户端输入服务器地址（例如 `http://192.168.1.10:3001`）和生成的令牌。
 
+## ClassIsland 课表同步
+
+登录后客户端会在本机启动只读课表接口：
+
+```text
+http://127.0.0.1:32123/timetable
+```
+
+ClassIsland 插件位于 `classisland-plugin/`，安装 `.cipx` 后会自动读取该接口并同步课程表。自习同步为课程，午休同步为课间。
+
 ## 构建 Windows 安装包
 
 建议在 Windows 上执行：

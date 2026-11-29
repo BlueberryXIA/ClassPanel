@@ -1,0 +1,8 @@
+id: classisland.classnest
+name: 班级小窝课表同步
+description: 从班级小窝大屏客户端读取课程表，并同步到 ClassIsland。自习同步为课程，午休同步为课间。
+entranceAssembly: ClassIsland.ClassNestSync.dll
+url: https://github.com/BlueberryXIA/ClassPanel
+apiVersion: 2.1.0.0
+version: 1.0.0.0
+author: BlueberryXIA

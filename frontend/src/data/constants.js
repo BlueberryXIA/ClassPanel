@@ -108,6 +108,14 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-29", ver:"v3.1", title:"ClassIsland 课表同步插件", items:[
+"新增大屏客户端本机课表接口：http://127.0.0.1:32123/timetable，只监听本机。",
+"新增 ClassIsland 插件，自动读取大屏客户端的课程表并写入 ClassIsland。",
+"课程同步为课程，自习同步为「自习」课程，课间和午休同步为课间。",
+"按星期生成 7 个 [班级小窝] 周X 课表，重新同步时只替换插件创建的课表。",
+"插件提供 .cipx 安装包，并支持通过环境变量覆盖本机课表接口地址。",
+"大屏客户端更新到 1.0.1，包含本机课表接口。"
+]},
 { date:"2026-11-29", ver:"v3.0", title:"Windows 大屏客户端", items:[
 "新增 client/windows/large-screen Electron 大屏客户端，启动默认全屏。",
 "支持通过服务器地址和班级令牌登录，展示今日作业、请假和每日提醒全屏总览。",

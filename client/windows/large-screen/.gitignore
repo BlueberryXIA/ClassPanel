@@ -8,3 +8,5 @@ npm-debug.log*
 .test-cdp.mjs
 
 .build-home/
+
+.test-login.mjs
