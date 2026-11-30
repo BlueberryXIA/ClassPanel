@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const { config } = require("../config");
 const { getStore, getLocalStatus, configureStorage } = require("./store");
 const { initialPayload, sanitizePayload } = require("../state");
+const realtime = require("../realtime");
 const {
   validateBody,
   localStorageSetupSchema,
@@ -193,6 +194,7 @@ router.put("/classes/:classId/state", auth, classAccess, async (req, res, next) 
     payload.settings.className = className;
     const saved = await req.store.saveState({ payload, className });
     res.json({ revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload });
+    realtime.broadcastState(1, { revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload });
   } catch (error) { next(error); }
 });
 

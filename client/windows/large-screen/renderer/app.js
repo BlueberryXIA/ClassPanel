@@ -15,10 +15,12 @@ const state = {
   classId: null,
   className: "",
   payload: null,
-  pollTimer: null,
-  notificationTimer: null,
   pollBusy: false,
-  notificationBusy: false,
+  ws: null,
+  wsRetryTimer: null,
+  wsRetryDelay: 2000,
+  wsHeartbeat: null,
+  wsStopped: true,
   notificationsInitialized: false,
   dismissedNotifications: new Set(),
   notifiedNotifications: new Set(),
@@ -80,7 +82,7 @@ function setConnection(ok, text) {
 }
 
 function showLogin() {
-  stopPolling();
+  stopRealtime();
   $("display").hidden = true;
   $("login").hidden = false;
   $("server").value = state.server || $("server").value;
@@ -91,16 +93,6 @@ function showLogin() {
 function showDisplay() {
   $("login").hidden = true;
   $("display").hidden = false;
-}
-
-function startPolling() {
-  stopPolling();
-  state.pollTimer = setInterval(() => refreshState(true), 15000);
-}
-
-function stopPolling() {
-  if (state.pollTimer) clearInterval(state.pollTimer);
-  state.pollTimer = null;
 }
 
 function notificationStorageKey(kind) {
@@ -148,31 +140,6 @@ function notifyNewNotifications() {
     }
   });
   if (changed) saveIdSet("notified_notifications", state.notifiedNotifications);
-}
-
-async function pollNotifications() {
-  if (!desktop || !state.jwt || state.notificationBusy) return;
-  if (state.pollBusy) {
-    setTimeout(pollNotifications, 5000);
-    return;
-  }
-  state.notificationBusy = true;
-  try {
-    await refreshState(false);
-    notifyNewNotifications();
-  } finally {
-    state.notificationBusy = false;
-  }
-}
-
-function startNotificationPolling() {
-  stopNotificationPolling();
-  state.notificationTimer = setInterval(pollNotifications, 60000);
-}
-
-function stopNotificationPolling() {
-  if (state.notificationTimer) clearInterval(state.notificationTimer);
-  state.notificationTimer = null;
 }
 
 function renderNotifications() {
@@ -264,8 +231,7 @@ async function loginWithToken({ silent = false } = {}) {
     await refreshState(false);
     initNotificationState();
     showDisplay();
-    startPolling();
-    startNotificationPolling();
+    startRealtime();
     return true;
   } catch (error) {
     const message = String((error && error.message) || error || "登录失败");
@@ -321,6 +287,117 @@ async function refreshState(background = false) {
     if (state.payload) render();
   } finally {
     state.pollBusy = false;
+  }
+}
+
+function realtimeUrl() {
+  const wsBase = (state.server || "").replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+  if (!wsBase || !state.jwt || !state.classId) return "";
+  return wsBase + "/api/ws?token=" + encodeURIComponent(state.jwt) + "&classId=" + encodeURIComponent(state.classId);
+}
+
+function stopWsHeartbeat() {
+  if (state.wsHeartbeat) clearInterval(state.wsHeartbeat);
+  state.wsHeartbeat = null;
+}
+
+function startWsHeartbeat(ws) {
+  stopWsHeartbeat();
+  state.wsHeartbeat = setInterval(() => {
+    if (state.ws === ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send("ping"); } catch (_) { /* ignore */ }
+    }
+  }, 25000);
+}
+
+function applyRealtimeState(data) {
+  if (!data || !data.payload) return;
+  state.payload = data.payload;
+  state.lastSync = data.updatedAt ? new Date(data.updatedAt).getTime() : Date.now();
+  state.lastError = "";
+  setConnection(true, "实时已连接");
+  saveCachedState();
+  render();
+  notifyNewNotifications();
+  publishTimetable().catch(() => {});
+}
+
+function scheduleRealtimeReconnect() {
+  if (state.wsStopped || !state.jwt || !state.classId) return;
+  if (state.wsRetryTimer) clearTimeout(state.wsRetryTimer);
+  const delay = state.wsRetryDelay;
+  state.wsRetryDelay = Math.min(state.wsRetryDelay * 2, 30000);
+  state.wsRetryTimer = setTimeout(async () => {
+    state.wsRetryTimer = null;
+    if (state.wsStopped || !state.jwt) return;
+    try { await refreshState(true); } catch (_) { /* ignore */ }
+    startRealtime();
+  }, delay);
+}
+
+function startRealtime() {
+  stopRealtime();
+  state.wsStopped = false;
+  const url = realtimeUrl();
+  if (!url || typeof WebSocket === "undefined") {
+    setConnection(false, "实时连接不可用");
+    return;
+  }
+  let ws;
+  try {
+    ws = new WebSocket(url);
+  } catch (_) {
+    setConnection(false, "实时连接失败，重连中…");
+    scheduleRealtimeReconnect();
+    return;
+  }
+  state.ws = ws;
+  setConnection(false, "实时连接中…");
+
+  ws.addEventListener("open", () => {
+    if (state.ws !== ws) return;
+    state.wsRetryDelay = 2000;
+    setConnection(true, "实时已连接");
+    startWsHeartbeat(ws);
+    refreshState(true).then(() => {
+      if (state.ws === ws) setConnection(true, "实时已连接");
+    }).catch(() => {});
+  });
+
+  ws.addEventListener("message", (event) => {
+    if (state.ws !== ws) return;
+    let data;
+    try { data = JSON.parse(event.data); } catch (_) { return; }
+    if (data.type === "state") {
+      applyRealtimeState(data);
+    } else if (data.type === "ready") {
+      setConnection(true, "实时已连接");
+    }
+  });
+
+  ws.addEventListener("close", () => {
+    if (state.ws !== ws) return;
+    state.ws = null;
+    stopWsHeartbeat();
+    if (state.wsStopped) return;
+    setConnection(false, "实时连接断开，重连中…");
+    scheduleRealtimeReconnect();
+  });
+
+  ws.addEventListener("error", () => {
+    // close 事件会统一触发重连。
+  });
+}
+
+function stopRealtime() {
+  state.wsStopped = true;
+  if (state.wsRetryTimer) clearTimeout(state.wsRetryTimer);
+  state.wsRetryTimer = null;
+  stopWsHeartbeat();
+  const ws = state.ws;
+  state.ws = null;
+  if (ws) {
+    try { ws.close(); } catch (_) { /* ignore */ }
   }
 }
 
@@ -573,8 +650,7 @@ $("loginForm").addEventListener("submit", async (event) => {
 });
 $("minimizeBtn").addEventListener("click", () => desktop && desktop.minimizeToTray());
 $("switchBtn").addEventListener("click", () => {
-  stopPolling();
-  stopNotificationPolling();
+  stopRealtime();
   state.jwt = "";
   state.payload = null;
   state.notificationsInitialized = false;

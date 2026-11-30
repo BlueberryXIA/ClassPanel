@@ -7,6 +7,7 @@ const { signSession, authenticate, requireClassAccess, requireClassAdmin, requir
 const { asyncHandler, publicClass } = require("../http");
 const { initialPayload, sanitizePayload, stateSummary } = require("../state");
 const { buildGuestPayload } = require("../guest-permissions");
+const realtime = require("../realtime");
 const {
   registerSchema,
   stateSchema,
@@ -254,10 +255,16 @@ router.put(
       [req.params.classId]
     );
     const row = updated[0];
+    const responsePayload = sanitizePayload(row.payload);
     res.json({
       revision: Number(row.revision),
       updatedAt: row.updated_at,
-      payload: sanitizePayload(row.payload)
+      payload: responsePayload
+    });
+    realtime.broadcastState(Number(req.params.classId), {
+      revision: Number(row.revision),
+      updatedAt: row.updated_at,
+      payload: responsePayload
     });
   })
 );

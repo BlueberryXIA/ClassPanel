@@ -1,5 +1,6 @@
 const { config } = require("./config");
 const { createApp } = require("./app");
+const realtime = require("./realtime");
 
 let closeDatabase = async () => {};
 if (config.local) {
@@ -23,8 +24,11 @@ const server = app.listen(config.port, config.host, () => {
   }
 });
 
+realtime.attach(server);
+
 async function shutdown(signal) {
   console.log(`\n[classpanel] 收到 ${signal}，正在关闭…`);
+  realtime.close();
   server.close(async () => {
     try {
       await closeDatabase();

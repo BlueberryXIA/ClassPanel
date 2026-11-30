@@ -235,7 +235,7 @@ GET /api/public/classes/:classId/homeworks
 - 使用服务器地址和班级令牌登录
 - 展示全屏总览：今日作业、请假、每日提醒
 - 顶部按钮最小化到系统托盘；托盘可恢复、检查更新或退出
-- 管理员可发送实时通知，大屏每分钟轮询并弹出 Windows 通知，显示在每日提醒顶部
+- 管理员可发送实时通知，大屏通过 WebSocket 实时接收并弹出 Windows 通知，显示在每日提醒顶部
 - 自动从登录服务器 `/client-updates` 检查并下载更新
 - 支持 1080p、2K、4K 大屏字号适配
 
@@ -370,6 +370,7 @@ http://127.0.0.1:32123/timetable
 | GET | `/api/super/registration-codes` | 查看注册码列表 |
 | POST | `/api/super/registration-codes` | 创建注册码（次数 / 有效期） |
 | DELETE | `/api/super/registration-codes/:id` | 撤销注册码 |
+| WS | `/api/ws?token=...&classId=...` | 大屏只读 WebSocket，实时推送班级状态 |
 
 ---
 
@@ -407,7 +408,7 @@ http://127.0.0.1:32123/timetable
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.6`：
+完整版本记录见应用内「开发」页；当前为 `v3.7`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

@@ -108,6 +108,14 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-30", ver:"v3.7", title:"大屏 WebSocket 实时推送", items:[
+"后端新增 WebSocket 服务 /api/ws，使用班级显示令牌鉴权并校验班级状态。",
+"班级状态保存后向该班级在线大屏广播最新作业、提醒和通知。",
+"大屏客户端移除 15 秒状态轮询和 60 秒通知轮询，改用 WebSocket 实时接收。",
+"新通知到达后立即弹出 Windows 消息通知并显示在每日提醒顶部。",
+"WebSocket 增加心跳、指数退避重连和重连后状态校准。",
+"Windows 大屏客户端更新到 1.1.0。"
+]},
 { date:"2026-11-29", ver:"v3.6", title:"Android 包名与签名调整", items:[
 "Android Application ID 和 Java namespace 改为 classpanel.blueberrycloud.xyz。",
 "生成 CN=classpanel.blueberrycloud.xyz 的正式签名密钥并重新签名 APK。",
