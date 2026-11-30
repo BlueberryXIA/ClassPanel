@@ -6,7 +6,7 @@ import { CHANGELOG, GITHUB_URL } from "../data/constants.js";
 export default function DevPage() {
   const {
     store, session, isAdmin, server, apiBase, toast, exportData, importData, resetAll,
-    pullNow, pushNow, logout, appConfig
+    pullNow, pushNow, appConfig
   } = useApp();
   const fileRef = useRef(null);
   const serverDot = !session ? "off" : server.error ? "err" : server.lastSync ? "ok" : "off";
@@ -50,7 +50,6 @@ export default function DevPage() {
         <Box className="sync-row" sx={{ mt: 1.5 }}>
           <Button className="btn" onClick={() => pullNow(true)}>立即刷新</Button>
           {isAdmin ? <Button className="btn ghost tiny" onClick={() => { pushNow(true); }}>立即上传</Button> : null}
-          <Button className="btn ghost tiny" onClick={() => { if (window.confirm("确定退出登录吗？")) logout(); }}>退出登录</Button>
           <Typography className="sync-state">本地缓存 {server.lastSync ? "已同步" : "等待同步"}{server.error ? " · " + server.error : ""}</Typography>
         </Box>
         <Box className="sync-local"><span>当前班级</span><b>{session && session.class ? "#" + session.class.id + " · " + session.class.name : "未登录"}</b><i>登录身份：{isAdmin ? "班级管理员" : "只读账号"} · 数据由{isLocal ? "本机 SQLite" : "后端 MySQL"}统一保存</i></Box>

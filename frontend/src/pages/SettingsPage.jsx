@@ -4,6 +4,7 @@ import {
   IconButton, MenuItem, Paper, Select, Slider, TextField, Typography
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
+import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import { useApp } from "../state/AppContext.jsx";
 import { apiRequest } from "../api.js";
 import {
@@ -96,7 +97,7 @@ export default function SettingsPage() {
     store, isAdmin, canEdit, toast, saveSettings, saveHomeSubjects,
     addStudent, editStudent, delStudent, addTeacher, editTeacher, delTeacher,
     sendNotification, delNotification,
-    changePassword,
+    changePassword, logout,
     uiPrefs, setPref, session, isMain, isMember
   } = useApp();
   const canSet = canEdit("settings");
@@ -222,6 +223,10 @@ export default function SettingsPage() {
     if (form.id) editTeacher(form.id, payload); else addTeacher(payload);
     setTeacherEdit(null);
     toast("教师档案已保存", "👩‍🏫");
+  }
+
+  function submitLogout() {
+    if (window.confirm("确定退出登录吗？")) logout();
   }
 
   async function submitPassword() {
@@ -429,6 +434,17 @@ export default function SettingsPage() {
           </Box>
         </Box>
         <Typography className="pref-note">显示模式字号只在「今日总览 · 显示模式」生效。显示设置只保存在本机。</Typography>
+      </Paper>
+
+      <Paper className="card" elevation={0} sx={{ mt: 2 }}>
+        <Box className="card-hd"><Box className="ico orange">👋</Box><Typography component="h2">登录状态</Typography><Box className="spacer" /><Typography className="sub">{isAdmin ? "班级管理员" : "普通账号"}</Typography></Box>
+        <Box className="logout-row">
+          <Box className="logout-user">
+            <b>{(session && session.account && (session.account.displayName || session.account.username)) || "当前账号"}</b>
+            <span>{session && session.class ? session.class.name : "班级小窝"} · {isMain ? "主账号" : isAdmin ? "管理员" : "只读账号"}</span>
+          </Box>
+          <Button className="btn ghost tiny" startIcon={<LogoutRoundedIcon />} onClick={submitLogout} sx={{ color: "#c45c3d", borderColor: "#f0cfc2" }}>退出登录</Button>
+        </Box>
       </Paper>
 
       <AccountDialog value={accountEdit} readOnly={accountEdit ? !canModifyAccount(accountEdit) : false} onClose={() => setAccountEdit(null)} onSave={saveAccount} />

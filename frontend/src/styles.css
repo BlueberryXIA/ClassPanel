@@ -1339,3 +1339,9 @@ background-image:radial-gradient(rgba(255,243,228,.05) 1px,transparent 1px);back
 .public-hw-minutes{flex:none;font-size:calc(9.5px * var(--fs));color:#9a8275;font-weight:700;line-height:1.6}
 .public-hw-placeholder{margin-top:12px;padding:18px 14px;border:1px dashed #ead7c8;border-radius:14px;background:#fffaf4;text-align:center;font-size:calc(11px * var(--fs));color:#9a8579;font-weight:700}
 @media(max-width:560px){.public-hw-toolbar{grid-template-columns:1fr}.public-hw-result{max-height:none}}
+
+/* ============ 设置页登录状态 ============ */
+.logout-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:8px 2px 2px}
+.logout-user{min-width:0}
+.logout-user b{display:block;font-size:calc(13px * var(--fs));font-weight:900;color:#5b4640;overflow-wrap:anywhere}
+.logout-user span{display:block;margin-top:3px;font-size:calc(10.5px * var(--fs));font-weight:700;color:#9a8275}
