@@ -398,6 +398,42 @@ http://127.0.0.1:32123/timetable
 
 ---
 
+## MySQL 8 认证报错
+
+如果 `npm run db:init` 报：
+
+```text
+Server requested authentication using caching_sha2_password...
+allowPublicKeyRetrieval...
+```
+
+这是 MySQL 8 默认认证插件在非 TLS 连接下的限制。使用本机或可信内网的 MySQL 时，在 `backend/.env` 增加：
+
+```ini
+DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true
+```
+
+然后重新执行：
+
+```bash
+cd backend
+npm run db:init
+```
+
+该选项会让客户端接受服务器公钥，存在中间人风险；**不要对公网 MySQL 开启**。远程数据库应配置 TLS（`DB_SSL=true`），或使用受信任的服务器公钥。
+
+如果使用的是 MySQL 8.0 且允许旧认证插件，也可以把数据库账号改成 `mysql_native_password`：
+
+```sql
+ALTER USER 'classpanel'@'127.0.0.1'
+  IDENTIFIED WITH mysql_native_password BY '你的密码';
+FLUSH PRIVILEGES;
+```
+
+MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PUBLIC_KEY_RETRIEVAL` 或 TLS 方案。
+
+---
+
 ## 开发说明
 
 - 数据库实例、数据目录和 `.env` 都在 `.gitignore` 中，不会提交。
@@ -408,7 +444,7 @@ http://127.0.0.1:32123/timetable
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.7`：
+完整版本记录见应用内「开发」页；当前为 `v3.8`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

@@ -108,6 +108,12 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-11-30", ver:"v3.8", title:"修复 MySQL 8 认证连接", items:[
+"新增 DB_ALLOW_PUBLIC_KEY_RETRIEVAL 配置，兼容 MySQL 8 caching_sha2_password 非 TLS 连接。",
+"db:init 与运行连接统一使用相同的 MySQL 认证配置。",
+"新增 DB_SSL 配置项，远程部署可使用 TLS。",
+"README 增加 MySQL 8 认证报错处理和安全说明。"
+]},
 { date:"2026-11-30", ver:"v3.7", title:"大屏 WebSocket 实时推送", items:[
 "后端新增 WebSocket 服务 /api/ws，使用班级显示令牌鉴权并校验班级状态。",
 "班级状态保存后向该班级在线大屏广播最新作业、提醒和通知。",

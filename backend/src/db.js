@@ -1,4 +1,5 @@
 const mysql = require("mysql2/promise");
+const mysqlCore = require("mysql2");
 const { config } = require("./config");
 
 const pool = mysql.createPool({
@@ -14,7 +15,11 @@ const pool = mysql.createPool({
   timezone: "Z",
   decimalNumbers: true,
   supportBigNumbers: true,
-  bigNumberStrings: false
+  bigNumberStrings: false,
+  ssl: config.db.ssl ? {} : undefined,
+  authPlugins: config.db.allowPublicKeyRetrieval
+    ? { caching_sha2_password: mysqlCore.authPlugins.caching_sha2_password({ overrideIsSecure: true }) }
+    : undefined
 });
 
 // 数据库统一使用 UTC，避免 MySQL 服务器本地时区与 Node 解析时区不一致

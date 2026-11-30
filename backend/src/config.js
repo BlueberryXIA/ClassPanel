@@ -38,7 +38,11 @@ const config = {
     port: Number(process.env.DB_PORT || 3307),
     user: process.env.DB_USER || "classpanel",
     password: process.env.DB_PASSWORD || "",
-    database: process.env.DB_NAME || "classpanel"
+    database: process.env.DB_NAME || "classpanel",
+    // MySQL 8 的 caching_sha2_password 在非 TLS 连接下需要显式允许取公钥。
+    // 仅建议在本机回环或可信内网开启；公网/远程数据库应使用 TLS。
+    allowPublicKeyRetrieval: String(process.env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL || "").toLowerCase() === "true",
+    ssl: String(process.env.DB_SSL || "").toLowerCase() === "true"
   },
   corsOrigins: String(process.env.CORS_ORIGINS || "http://127.0.0.1:5173,http://localhost:5173")
     .split(",")

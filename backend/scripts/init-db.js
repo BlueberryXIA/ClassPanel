@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const mysql = require("mysql2/promise");
+const mysqlCore = require("mysql2");
 const { config } = require("../src/config");
 
 async function migrateAccountSchema(conn) {
@@ -48,7 +49,11 @@ async function main() {
     password: config.db.password,
     database: config.db.database,
     multipleStatements: true,
-    charset: "utf8mb4"
+    charset: "utf8mb4",
+    ssl: config.db.ssl ? {} : undefined,
+    authPlugins: config.db.allowPublicKeyRetrieval
+      ? { caching_sha2_password: mysqlCore.authPlugins.caching_sha2_password({ overrideIsSecure: true }) }
+      : undefined
   });
   try {
     await conn.query(schema);
