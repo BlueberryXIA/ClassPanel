@@ -3,14 +3,12 @@ import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Ty
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
 import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import AddHomeRoundedIcon from "@mui/icons-material/AddHomeRounded";
-import PersonOutlineRoundedIcon from "@mui/icons-material/PersonOutlineRounded";
 import { apiRequest } from "../api.js";
 import { useApp } from "../state/AppContext.jsx";
 
 const tabs = [
   { key: "homework", label: "作业查看", icon: <MenuBookRoundedIcon fontSize="small" /> },
-  { key: "admin", label: "班级管理员", icon: <LockOpenRoundedIcon fontSize="small" /> },
-  { key: "member", label: "普通账号", icon: <PersonOutlineRoundedIcon fontSize="small" /> },
+  { key: "account", label: "班级账号", icon: <LockOpenRoundedIcon fontSize="small" /> },
   { key: "register", label: "注册班级", icon: <AddHomeRoundedIcon fontSize="small" /> }
 ];
 
@@ -83,9 +81,8 @@ export default function LoginPage() {
   const [publicError, setPublicError] = useState("");
   const [publicData, setPublicData] = useState(null);
   const [busy, setBusy] = useState("");
-  const [err, setErr] = useState({ admin: "", member: "", register: "" });
-  const [admin, setAdmin] = useState({ username: "", password: "" });
-  const [member, setMember] = useState({ username: "", password: "" });
+  const [err, setErr] = useState({ account: "", register: "" });
+  const [account, setAccount] = useState({ username: "", password: "" });
   const [reg, setReg] = useState({
     className: "", adminUsername: "", adminDisplayName: "", adminPassword: "", adminPassword2: "", registrationCode: ""
   });
@@ -149,35 +146,18 @@ export default function LoginPage() {
     }
   }
 
-  async function submitAdmin(e) {
+  async function submitAccount(e) {
     e.preventDefault();
-    setError("admin", "");
-    if (!admin.username || !admin.password) {
-      setError("admin", "请输入管理员账号和密码");
+    setError("account", "");
+    if (!account.username || !account.password) {
+      setError("account", "请输入班级账号和密码");
       return;
     }
-    setBusy("admin");
+    setBusy("account");
     try {
-      await loginClass(admin.username.trim(), admin.password);
+      await loginClass(account.username.trim(), account.password);
     } catch (e2) {
-      setError("admin", e2.message || "登录失败");
-    } finally {
-      setBusy("");
-    }
-  }
-
-  async function submitMember(e) {
-    e.preventDefault();
-    setError("member", "");
-    if (!member.username || !member.password) {
-      setError("member", "请输入普通账号和密码");
-      return;
-    }
-    setBusy("member");
-    try {
-      await loginClass(member.username.trim(), member.password);
-    } catch (e2) {
-      setError("member", e2.message || "登录失败");
+      setError("account", e2.message || "登录失败");
     } finally {
       setBusy("");
     }
@@ -433,45 +413,24 @@ export default function LoginPage() {
               </Box>
             )}
 
-            {tab === "admin" && (
-              <Box className="login-panel on" component="form" id="classLoginForm" onSubmit={submitAdmin}>
-                <Typography className="fl" component="label">管理员账号</Typography>
+            {tab === "account" && (
+              <Box className="login-panel on" component="form" id="classLoginForm" onSubmit={submitAccount}>
+                <Typography className="fl" component="label">班级账号</Typography>
                 <TextField
-                  fullWidth size="small" value={admin.username} autoComplete="username"
-                  onChange={(e) => setAdmin({ ...admin, username: e.target.value })}
-                  placeholder="请输入班级管理员账号"
-                />
-                <Typography className="fl" component="label">管理员密码</Typography>
-                <TextField
-                  fullWidth size="small" type="password" value={admin.password} autoComplete="current-password"
-                  onChange={(e) => setAdmin({ ...admin, password: e.target.value })}
-                  placeholder="请输入管理员密码"
-                />
-                <Typography className="login-err">{err.admin}</Typography>
-                <Button className="btn login-submit" type="submit" disabled={busy === "admin"}>
-                  {busy === "admin" ? "登录中…" : "登录班级"}
-                </Button>
-              </Box>
-            )}
-
-            {tab === "member" && (
-              <Box className="login-panel on" component="form" id="memberLoginForm" onSubmit={submitMember}>
-                <Typography className="fl" component="label">普通账号</Typography>
-                <TextField
-                  fullWidth size="small" value={member.username} autoComplete="username"
-                  onChange={(e) => setMember({ ...member, username: e.target.value })}
-                  placeholder="请输入普通账号"
+                  fullWidth size="small" value={account.username} autoComplete="username"
+                  onChange={(e) => setAccount({ ...account, username: e.target.value })}
+                  placeholder="请输入班级管理员或普通账号"
                 />
                 <Typography className="fl" component="label">密码</Typography>
                 <TextField
-                  fullWidth size="small" type="password" value={member.password} autoComplete="current-password"
-                  onChange={(e) => setMember({ ...member, password: e.target.value })}
+                  fullWidth size="small" type="password" value={account.password} autoComplete="current-password"
+                  onChange={(e) => setAccount({ ...account, password: e.target.value })}
                   placeholder="请输入密码"
                 />
-                <Typography className="login-hint">普通账号只能查看班级信息，不能修改作业、生日、课程表等内容。</Typography>
-                <Typography className="login-err">{err.member}</Typography>
-                <Button className="btn login-submit" type="submit" disabled={busy === "member"}>
-                  {busy === "member" ? "登录中…" : "以普通账号进入"}
+                <Typography className="login-hint">管理员和普通账号使用同一登录入口，登录后按账号原有权限显示功能。</Typography>
+                <Typography className="login-err">{err.account}</Typography>
+                <Button className="btn login-submit" type="submit" disabled={busy === "account"}>
+                  {busy === "account" ? "登录中…" : "登录班级"}
                 </Button>
               </Box>
             )}

@@ -53,9 +53,15 @@ router.post(
     const passwordHash = await bcrypt.hash(adminPassword, 10);
     const code = String(registrationCode || "").trim().toUpperCase();
 
-    const memberDup = await query("SELECT id FROM class_members WHERE username = ? LIMIT 1", [adminUsername]);
-    if (memberDup.length) {
-      return res.status(409).json({ error: "admin_username_exists", message: "该管理员账号已被使用" });
+    const existingUsername = await query(
+      `SELECT id FROM class_admins WHERE username = ?
+       UNION ALL
+       SELECT id FROM class_members WHERE username = ?
+       LIMIT 1`,
+      [adminUsername, adminUsername]
+    );
+    if (existingUsername.length) {
+      return res.status(409).json({ error: "username_exists", message: "该账号已被使用" });
     }
 
     let result;
