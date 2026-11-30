@@ -43,10 +43,6 @@
           <span id="dateText"></span>
           <b id="clockText"></b>
         </div>
-        <div class="actions">
-          <button id="minimizeBtn" class="ghost" type="button">最小化到托盘</button>
-          <button id="switchBtn" class="ghost" type="button">切换班级</button>
-        </div>
         <div id="connection" class="connection"><i></i><span>连接中</span></div>
       </div>
     </header>
@@ -89,6 +85,10 @@
     </main>
 
     <div id="statusBar" class="status-bar"></div>
+    <div class="floating-actions" role="group" aria-label="大屏控制">
+      <button id="minimizeBtn" class="ghost" type="button">最小化到托盘</button>
+      <button id="switchBtn" class="ghost" type="button">切换班级</button>
+    </div>
     <div id="updateBar" class="update-bar" hidden>
       <span id="updateText"></span>
       <button id="updateBtn" class="primary small" type="button" hidden>立即重启安装</button>

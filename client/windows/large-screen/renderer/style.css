@@ -69,7 +69,13 @@ button{cursor:pointer}
 .datetime{text-align:right;line-height:1.15}
 .datetime span{display:block;color:#87726b;font-size:clamp(13px,.8vw,22px);font-weight:800}
 .datetime b{display:block;margin-top:4px;font-size:clamp(30px,2.3vw,92px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:.02em}
-.actions{display:flex;gap:clamp(8px,.7vw,18px)}
+.floating-actions{
+  position:fixed;right:clamp(16px,1.4vw,44px);bottom:clamp(16px,1.4vw,44px);z-index:60;
+  display:flex;gap:clamp(7px,.55vw,14px);align-items:center;padding:clamp(6px,.5vw,12px);
+  background:rgba(255,253,248,.86);border:1px solid rgba(236,216,201,.95);border-radius:clamp(14px,1vw,24px);
+  box-shadow:0 14px 38px rgba(146,94,65,.16);backdrop-filter:blur(12px);
+}
+.floating-actions .ghost{box-shadow:none;background:#fffdfa}
 .ghost{
   border:1.5px solid #ecd8c9;background:rgba(255,253,249,.88);color:#7d655b;
   border-radius:clamp(10px,.7vw,18px);padding:clamp(8px,.6vw,15px) clamp(11px,.9vw,22px);
@@ -133,7 +139,7 @@ button{cursor:pointer}
 .remind-due{margin-left:auto;color:#9a6b35;font-size:clamp(11px,.65vw,20px);font-weight:800;white-space:nowrap;padding-left:8px}
 .remind-empty{color:#a08d85;font-size:clamp(14px,.82vw,26px);font-weight:700;text-align:center;padding:clamp(18px,2vh,40px) 8px}
 
-.status-bar{flex:none;text-align:right;color:#95827a;font-size:clamp(10px,.6vw,15px);font-weight:700;min-height:1.2em}
+.status-bar{flex:none;text-align:right;color:#95827a;font-size:clamp(10px,.6vw,15px);font-weight:700;min-height:1.2em;padding-right:clamp(320px,22vw,520px)}
 .update-bar{position:fixed;left:50%;bottom:clamp(14px,1.2vw,30px);transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:14px;max-width:90vw;padding:12px 18px;border-radius:14px;background:#4b3f3c;color:#fff;font-size:clamp(12px,.75vw,18px);font-weight:700;box-shadow:0 14px 40px rgba(0,0,0,.22)}
 .update-bar .primary.small{background:#ff9a76;box-shadow:none}
 
@@ -149,10 +155,15 @@ button{cursor:pointer}
 @media (max-width: 720px){
   .display-screen{padding:14px}
   .header-side{flex-wrap:wrap;gap:12px}
-  .actions{order:3}
   .datetime{text-align:left}
+  .floating-actions{right:12px;bottom:12px;padding:5px;gap:5px;border-radius:14px}
+  .floating-actions .ghost{padding:8px 9px;font-size:12px}
+  .status-bar{padding-right:320px}
   .overview{grid-template-columns:1fr}
   .subject-row{grid-template-columns:70px minmax(0,1fr);gap:10px}
   .subject-chip{font-size:18px;min-height:48px}
   .hw-title{font-size:22px}
+}
+@media (max-width: 560px){
+  .status-bar{display:none}
 }

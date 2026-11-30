@@ -108,6 +108,12 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-01", ver:"v3.9", title:"大屏控制按钮移至右下角", items:[
+"大屏客户端的「最小化到托盘」「切换班级」从顶部移到底部右侧悬浮控制区。",
+"底部状态文字自动为大屏控制区让出空间，避免遮挡。",
+"窄屏/横屏下控制区自动缩小，极小窗口隐藏底部状态文字。",
+"Windows 大屏客户端更新到 1.1.1。"
+]},
 { date:"2026-11-30", ver:"v3.8", title:"修复 MySQL 8 认证连接", items:[
 "新增 DB_ALLOW_PUBLIC_KEY_RETRIEVAL 配置，兼容 MySQL 8 caching_sha2_password 非 TLS 连接。",
 "db:init 与运行连接统一使用相同的 MySQL 认证配置。",
