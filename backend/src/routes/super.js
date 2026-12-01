@@ -43,11 +43,12 @@ router.get(
       params.push(like, like, like);
     }
     const rows = await query(
-      `SELECT c.id, c.name, c.status, c.created_at, c.updated_at,
+      `SELECT c.id, c.name, c.status, c.max_students, c.max_teachers, c.created_at, c.updated_at,
               ca.username AS admin_username, ca.display_name AS admin_display_name,
               COALESCE(s.revision, 0) AS revision, s.updated_at AS state_updated_at,
               COALESCE(JSON_LENGTH(s.payload->'$.homeworks'), 0) AS homeworks_count,
               COALESCE(JSON_LENGTH(s.payload->'$.birthdays'), 0) AS students_count,
+              COALESCE(JSON_LENGTH(s.payload->'$.teachers'), 0) AS teachers_count,
               COALESCE(JSON_LENGTH(s.payload->'$.leaves'), 0) AS leaves_count,
               COALESCE(JSON_LENGTH(s.payload->'$.messages'), 0) AS messages_count,
               (SELECT COUNT(*) FROM access_tokens t
@@ -185,7 +186,7 @@ router.get(
   "/classes/:classId",
   asyncHandler(async (req, res) => {
     const rows = await query(
-      `SELECT c.id, c.name, c.status, c.created_at, c.updated_at,
+      `SELECT c.id, c.name, c.status, c.max_students, c.max_teachers, c.created_at, c.updated_at,
               ca.id AS admin_id, ca.username AS admin_username,
               ca.display_name AS admin_display_name, ca.created_at AS admin_created_at,
               ca.last_login_at AS admin_last_login_at,
@@ -210,6 +211,8 @@ router.get(
         id: Number(row.id),
         name: row.name,
         status: row.status,
+        maxStudents: Number(row.max_students == null ? 60 : row.max_students),
+        maxTeachers: Number(row.max_teachers == null ? 15 : row.max_teachers),
         createdAt: row.created_at,
         updatedAt: row.updated_at
       },
@@ -250,7 +253,7 @@ router.patch(
   "/classes/:classId",
   validateBody(superClassUpdateSchema),
   asyncHandler(async (req, res) => {
-    const { name, status } = req.validated;
+    const { name, status, maxStudents, maxTeachers } = req.validated;
     try {
       await withTransaction(async (conn) => {
         const updates = [];
@@ -262,6 +265,14 @@ router.patch(
         if (status !== undefined) {
           updates.push("status = ?");
           params.push(status);
+        }
+        if (maxStudents !== undefined) {
+          updates.push("max_students = ?");
+          params.push(maxStudents);
+        }
+        if (maxTeachers !== undefined) {
+          updates.push("max_teachers = ?");
+          params.push(maxTeachers);
         }
         params.push(req.params.classId);
         const [result] = await conn.execute(`UPDATE classes SET ${updates.join(", ")} WHERE id = ?`, params);

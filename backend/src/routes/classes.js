@@ -8,6 +8,7 @@ const { asyncHandler, publicClass } = require("../http");
 const { initialPayload, sanitizePayload, stateSummary } = require("../state");
 const { buildGuestPayload } = require("../guest-permissions");
 const realtime = require("../realtime");
+const { limitsFromRow, limitViolation } = require("../class-limits");
 const {
   registerSchema,
   stateSchema,
@@ -147,7 +148,10 @@ router.get(
   requireClassAccess,
   asyncHandler(async (req, res) => {
     const rows = await query(
-      "SELECT payload, revision, updated_at FROM class_states WHERE class_id = ? LIMIT 1",
+      `SELECT s.payload, s.revision, s.updated_at, c.max_students, c.max_teachers
+         FROM class_states s
+         JOIN classes c ON c.id = s.class_id
+        WHERE s.class_id = ? LIMIT 1`,
       [req.params.classId]
     );
     if (!rows.length) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
@@ -155,7 +159,8 @@ router.get(
     res.json({
       revision: Number(row.revision),
       updatedAt: row.updated_at,
-      payload: sanitizePayload(row.payload)
+      payload: sanitizePayload(row.payload),
+      limits: limitsFromRow(row)
     });
   })
 );
@@ -212,7 +217,7 @@ router.put(
 
     const incoming = validation.data.payload;
     const rows = await query(
-      `SELECT c.name AS class_name, s.payload, s.revision
+      `SELECT c.name AS class_name, c.max_students, c.max_teachers, s.payload, s.revision
          FROM classes c
          LEFT JOIN class_states s ON s.class_id = c.id
         WHERE c.id = ? LIMIT 1`,
@@ -227,6 +232,12 @@ router.put(
       nextPayload = sanitizePayload(buildGuestPayload(currentPayload, incoming));
     } else {
       nextPayload = sanitizePayload(incoming);
+    }
+
+    const limits = limitsFromRow(current);
+    const violation = limitViolation(nextPayload, currentPayload, limits);
+    if (violation) {
+      return res.status(409).json({ error: "class_limit_exceeded", message: violation });
     }
 
     // 班级名称以 classes 表为权威数据源；管理员修改时同步更新，非法或重名则回退
@@ -265,7 +276,8 @@ router.put(
     res.json({
       revision: Number(row.revision),
       updatedAt: row.updated_at,
-      payload: responsePayload
+      payload: responsePayload,
+      limits
     });
     realtime.broadcastState(Number(req.params.classId), {
       revision: Number(row.revision),

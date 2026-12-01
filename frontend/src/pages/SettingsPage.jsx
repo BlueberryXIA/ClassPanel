@@ -99,7 +99,7 @@ export default function SettingsPage() {
     sendNotification, delNotification,
     changePassword, logout,
     tokens, tokensLoading, refreshTokens, createToken, revokeToken,
-    appConfig,
+    appConfig, limits,
     uiPrefs, setPref, session, isMain, isMember
   } = useApp();
   const canSet = canEdit("settings");
@@ -107,6 +107,8 @@ export default function SettingsPage() {
   const lockedAll = !!store.settings.studentsLocked;
   const students = studentSorted(store);
   const teachers = teacherSorted(store);
+  const studentLimitReached = students.length >= Number(limits.maxStudents || 0);
+  const teacherLimitReached = teachers.length >= Number(limits.maxTeachers || 0);
 
   const [className, setClassName] = useState(store.settings.className || "");
   const [examDate, setExamDate] = useState(store.settings.examDate || "");
@@ -305,9 +307,10 @@ export default function SettingsPage() {
         </Paper>
 
         <Paper className="card" elevation={0}>
-          <Box className="card-hd"><Box className="ico blue">👥</Box><Typography component="h2">学生档案</Typography><Box className="spacer" /><Typography className="sub">{students.length} 人{lockedAll ? " · 已锁定" : ""}</Typography></Box>
+          <Box className="card-hd"><Box className="ico blue">👥</Box><Typography component="h2">学生档案</Typography><Box className="spacer" /><Typography className="sub">{students.length} / {limits.maxStudents} 人{lockedAll ? " · 已锁定" : ""}</Typography></Box>
           <Box className="btn-row" sx={{ mb: 1 }}>
-            {canStudents && !lockedAll ? <Button className="btn tiny" onClick={() => setStudentEdit({ name: "", md: "", year: "", wish: "" })}>＋ 添加学生</Button> : null}
+            {canStudents && !lockedAll && !studentLimitReached ? <Button className="btn tiny" onClick={() => setStudentEdit({ name: "", md: "", year: "", wish: "" })}>＋ 添加学生</Button> : null}
+            {studentLimitReached ? <Typography className="pref-note" sx={{ alignSelf: "center" }}>已达到学生上限 {limits.maxStudents} 人</Typography> : null}
             {canSet ? <Button className="btn ghost tiny" onClick={() => saveSettings({ studentsLocked: !lockedAll })}>{lockedAll ? "解除锁定" : "全班锁定"}</Button> : null}
           </Box>
           <Box className="stu-list">
@@ -334,9 +337,10 @@ export default function SettingsPage() {
       </Box>
 
       <Paper className="card" elevation={0} sx={{ mt: 2 }}>
-        <Box className="card-hd"><Box className="ico purple">👩‍🏫</Box><Typography component="h2">教师档案</Typography><Box className="spacer" /><Typography className="sub">{teachers.length} 人</Typography></Box>
+        <Box className="card-hd"><Box className="ico purple">👩‍🏫</Box><Typography component="h2">教师档案</Typography><Box className="spacer" /><Typography className="sub">{teachers.length} / {limits.maxTeachers} 人</Typography></Box>
         <Box className="btn-row" sx={{ mb: 1 }}>
-          {canSet ? <Button className="btn tiny" onClick={() => setTeacherEdit({ name: "", subject: "语文", role: "任课教师", md: "", year: "", wish: "" })}>＋ 添加教师</Button> : null}
+          {canSet && !teacherLimitReached ? <Button className="btn tiny" onClick={() => setTeacherEdit({ name: "", subject: "语文", role: "任课教师", md: "", year: "", wish: "" })}>＋ 添加教师</Button> : null}
+          {teacherLimitReached ? <Typography className="pref-note" sx={{ alignSelf: "center" }}>已达到教师上限 {limits.maxTeachers} 人</Typography> : null}
         </Box>
         <Box className="teacher-list">
           {teachers.length ? teachers.map((t, i) => (

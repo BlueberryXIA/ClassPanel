@@ -88,6 +88,7 @@ export default function SuperPage() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ open: false, msg: "" });
   const [detail, setDetail] = useState(null);
+  const [limitForm, setLimitForm] = useState({ maxStudents: 60, maxTeachers: 15 });
 
   function notify(msg) { setToast({ open: true, msg }); }
 
@@ -211,6 +212,33 @@ export default function SuperPage() {
     if (Array.from(name).length > 10) { notify("班级名称最多 10 个字符"); return; }
     try { await api("/super/classes/" + c.id, { method: "PATCH", body: { name } }); notify("班级名称已更新"); setDetail(null); loadAll(); }
     catch (e) { notify("修改失败：" + e.message); }
+  }
+
+  useEffect(() => {
+    if (!detail) return;
+    setLimitForm({
+      maxStudents: detail["class"].maxStudents == null ? 60 : detail["class"].maxStudents,
+      maxTeachers: detail["class"].maxTeachers == null ? 15 : detail["class"].maxTeachers
+    });
+  }, [detail]);
+
+  async function saveLimits(c) {
+    const maxStudents = Number(limitForm.maxStudents);
+    const maxTeachers = Number(limitForm.maxTeachers);
+    if (!Number.isInteger(maxStudents) || maxStudents < 0 || maxStudents > 999) {
+      notify("学生人数上限需为 0-999 的整数");
+      return;
+    }
+    if (!Number.isInteger(maxTeachers) || maxTeachers < 0 || maxTeachers > 999) {
+      notify("教师人数上限需为 0-999 的整数");
+      return;
+    }
+    try {
+      await api("/super/classes/" + c.id, { method: "PATCH", body: { maxStudents, maxTeachers } });
+      notify("人数上限已更新");
+      setDetail(null);
+      loadAll();
+    } catch (e) { notify("修改失败：" + e.message); }
   }
 
   async function toggle(c) {
@@ -340,7 +368,7 @@ export default function SuperPage() {
                 <TableRow key={c.id} hover>
                   <TableCell>
                     <Typography sx={{ fontWeight: 800, fontSize: 13.5 }}>{c.name}</Typography>
-                    <Typography sx={{ color: "#75666d", fontSize: 11, fontWeight: 600 }}>#{c.id} · 创建于 {fmt(c.created_at)}</Typography>
+                    <Typography sx={{ color: "#75666d", fontSize: 11, fontWeight: 600 }}>#{c.id} · 学生 {c.students_count || 0}/{c.max_students == null ? 60 : c.max_students} · 教师 {c.teachers_count || 0}/{c.max_teachers == null ? 15 : c.max_teachers}</Typography>
                   </TableCell>
                   <TableCell><Typography sx={{ fontSize: 12.5 }}>{c.admin_username || "—"}</Typography><Typography sx={{ color: "#75666d", fontSize: 11 }}>{c.admin_display_name || ""}</Typography></TableCell>
                   <TableCell><Chip size="small" label={(c.students_count || 0) + " 学生"} sx={{ mr: 0.5 }} /><Chip size="small" label={(c.homeworks_count || 0) + " 作业"} /></TableCell>
@@ -388,6 +416,14 @@ export default function SuperPage() {
                 <Typography sx={{ fontSize: 12 }}>最后登录：{fmt(d.admin && d.admin.lastLoginAt)}</Typography>
                 <Typography sx={{ fontSize: 12 }}>数据版本：rev {d.revision || 0} · {fmt(d.stateUpdatedAt)}</Typography>
               </Stack>
+              <Typography sx={{ mt: 2, mb: 0.5, fontWeight: 800, fontSize: 13 }}>人数上限</Typography>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+                <TextField size="small" type="number" label="学生人数上限" value={limitForm.maxStudents} onChange={(e) => setLimitForm({ ...limitForm, maxStudents: e.target.value })} inputProps={{ min: 0, max: 999 }} sx={{ width: 150 }} />
+                <TextField size="small" type="number" label="教师人数上限" value={limitForm.maxTeachers} onChange={(e) => setLimitForm({ ...limitForm, maxTeachers: e.target.value })} inputProps={{ min: 0, max: 999 }} sx={{ width: 150 }} />
+                <Button variant="outlined" onClick={() => saveLimits(d["class"])}>保存上限</Button>
+              </Box>
+              <Typography sx={{ mt: 1, fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>默认学生 60 人、教师 15 人。调低上限不会删除已有档案，但班级无法继续新增到上限以上。</Typography>
+
               <Typography sx={{ mt: 2, mb: 0.5, fontWeight: 800, fontSize: 13 }}>令牌登录（最近 100 个，仅客户端使用）</Typography>
               <Stack spacing={0.5}>
                 {d.tokens.length ? d.tokens.map((t) => (

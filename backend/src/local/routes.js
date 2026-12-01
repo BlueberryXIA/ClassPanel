@@ -5,6 +5,7 @@ const { config } = require("../config");
 const { getStore, getLocalStatus, configureStorage } = require("./store");
 const { initialPayload, sanitizePayload } = require("../state");
 const realtime = require("../realtime");
+const { DEFAULT_LIMITS, limitViolation } = require("../class-limits");
 const {
   validateBody,
   localStorageSetupSchema,
@@ -173,7 +174,7 @@ router.get("/classes/:classId/state", auth, classAccess, async (req, res, next) 
   try {
     const state = await req.store.getState();
     if (!state) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
-    res.json({ revision: Number(state.revision), updatedAt: state.updatedAt, payload: sanitizePayload(state.payload) });
+    res.json({ revision: Number(state.revision), updatedAt: state.updatedAt, payload: sanitizePayload(state.payload), limits: DEFAULT_LIMITS });
   } catch (error) { next(error); }
 });
 
@@ -185,6 +186,10 @@ router.put("/classes/:classId/state", auth, classAccess, async (req, res, next) 
     const payload = sanitizePayload(validation.data.payload);
     const cls = await req.store.getClass();
     if (!cls) return res.status(404).json({ error: "class_not_found", message: "本机还没有班级" });
+    const current = await req.store.getState();
+    const currentPayload = sanitizePayload(current && current.payload ? current.payload : {});
+    const violation = limitViolation(payload, currentPayload, DEFAULT_LIMITS);
+    if (violation) return res.status(409).json({ error: "class_limit_exceeded", message: violation });
     let className = cls.name;
     if (payload.settings && typeof payload.settings.className === "string") {
       const wanted = payload.settings.className.trim();
@@ -193,7 +198,7 @@ router.put("/classes/:classId/state", auth, classAccess, async (req, res, next) 
     if (!payload.settings || typeof payload.settings !== "object") payload.settings = {};
     payload.settings.className = className;
     const saved = await req.store.saveState({ payload, className });
-    res.json({ revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload });
+    res.json({ revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload, limits: DEFAULT_LIMITS });
     realtime.broadcastState(1, { revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload });
   } catch (error) { next(error); }
 });

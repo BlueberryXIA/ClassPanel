@@ -39,6 +39,24 @@ async function migrateAccountSchema(conn) {
   }
 }
 
+async function migrateClassLimits(conn) {
+  const [columns] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes'
+        AND COLUMN_NAME IN ('max_students', 'max_teachers')`,
+    [config.db.database]
+  );
+  const names = new Set(columns.map((row) => row.COLUMN_NAME));
+  if (!names.has("max_students")) {
+    await conn.query("ALTER TABLE classes ADD COLUMN max_students INT UNSIGNED NOT NULL DEFAULT 60 AFTER status");
+    console.log("[db:init] 已增加 classes.max_students");
+  }
+  if (!names.has("max_teachers")) {
+    await conn.query("ALTER TABLE classes ADD COLUMN max_teachers INT UNSIGNED NOT NULL DEFAULT 15 AFTER max_students");
+    console.log("[db:init] 已增加 classes.max_teachers");
+  }
+}
+
 async function main() {
   const schemaPath = path.join(__dirname, "..", "sql", "schema.sql");
   const schema = fs.readFileSync(schemaPath, "utf8");
@@ -58,6 +76,7 @@ async function main() {
   try {
     await conn.query(schema);
     await migrateAccountSchema(conn);
+    await migrateClassLimits(conn);
     console.log(`[db:init] schema 已应用到 ${config.db.host}:${config.db.port}/${config.db.database}`);
   } finally {
     await conn.end();

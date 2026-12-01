@@ -51,6 +51,7 @@ export function AppProvider({ children }) {
   const [server, setServer] = useState({ revision: 0, lastSync: 0, error: "" });
   const [tokens, setTokens] = useState([]);
   const [tokensLoading, setTokensLoading] = useState(false);
+  const [limits, setLimits] = useState({ maxStudents: 60, maxTeachers: 15 });
   const [toastState, setToastState] = useState({ open: false, msg: "", icon: "" });
   const [boardDisplay, setBoardDisplay] = useState(false);
   const [boardHwLayout, setBoardHwLayout] = useState("list");
@@ -81,7 +82,13 @@ export function AppProvider({ children }) {
     toastTimerRef.current = setTimeout(() => setToastState((s) => ({ ...s, open: false })), 2400);
   }, []);
 
-  const applyServerPayload = useCallback((payload, revision) => {
+  const applyServerPayload = useCallback((payload, revision, nextLimits) => {
+    if (nextLimits && typeof nextLimits === "object") {
+      setLimits({
+        maxStudents: Number(nextLimits.maxStudents) || 0,
+        maxTeachers: Number(nextLimits.maxTeachers) || 0
+      });
+    }
     const next = normalize(payload || {});
     const changed = canonicalJson(next) !== canonicalJson(storeRef.current);
     applyingRef.current = true;
@@ -115,7 +122,7 @@ export function AppProvider({ children }) {
     const s = currentSession || sessionRef.current;
     if (!s || !s.class) return null;
     const data = await apiRequest("/classes/" + s.class.id + "/state", { token: s.token });
-    applyServerPayload(data.payload, data.revision);
+    applyServerPayload(data.payload, data.revision, data.limits);
     return data;
   }, [applyServerPayload]);
 
@@ -138,9 +145,13 @@ export function AppProvider({ children }) {
       });
       revisionRef.current = Math.max(revisionRef.current, Number(data.revision) || 0);
       setServer((prev) => ({ ...prev, revision: Number(data.revision) || prev.revision, lastSync: Date.now(), error: "" }));
+      if (data.limits) setLimits({
+        maxStudents: Number(data.limits.maxStudents) || 0,
+        maxTeachers: Number(data.limits.maxTeachers) || 0
+      });
       const incoming = normalize(data.payload || {});
       if (canonicalJson(incoming) !== canonicalJson(storeRef.current)) {
-        applyServerPayload(data.payload, data.revision);
+        applyServerPayload(data.payload, data.revision, data.limits);
       }
       if (show) toast("已保存到服务器", "☁️");
       return true;
@@ -193,8 +204,14 @@ export function AppProvider({ children }) {
     try {
       const data = await apiRequest("/classes/" + s.class.id + "/state", { token: s.token });
       setServer((prev) => ({ ...prev, lastSync: Date.now(), error: "" }));
+      if (data.limits) {
+        setLimits({
+          maxStudents: Number(data.limits.maxStudents) || 0,
+          maxTeachers: Number(data.limits.maxTeachers) || 0
+        });
+      }
       if (Number(data.revision) > revisionRef.current || force) {
-        applyServerPayload(data.payload, data.revision);
+        applyServerPayload(data.payload, data.revision, data.limits);
       }
       return true;
     } catch (err) {
@@ -727,7 +744,7 @@ export function AppProvider({ children }) {
   const value = useMemo(() => ({
     store, session, role, isAdmin, isMember, isMain, ready, appConfig, configReady, refreshConfig, uiPrefs, server, now,
     boardDisplay, setBoardDisplay, boardHwLayout, setBoardHwLayout, boardDate, setBoardDate,
-    tokens, tokensLoading, toastState, setToastState,
+    tokens, tokensLoading, limits, toastState, setToastState,
     className, classShort,
     loginClass, loginGuest, registerClass, logout, configureStorage,
     update, saveSettings, saveGuestPerms, saveHomeSubjects,
@@ -752,7 +769,7 @@ export function AppProvider({ children }) {
     apiBase: API_BASE
   }), [
     store, session, role, isAdmin, isMember, isMain, ready, appConfig, configReady, refreshConfig, uiPrefs, server, now, boardDisplay, boardHwLayout,
-    boardDate, tokens, tokensLoading, toastState, className, classShort,
+    boardDate, tokens, tokensLoading, limits, toastState, className, classShort,
     loginClass, loginGuest, registerClass, logout, configureStorage, update, saveSettings, saveGuestPerms,
     saveHomeSubjects, addHomework, editHomework, delHomework, addLeave, toggleLeave, delLeave,
     addReminder, toggleReminder, delReminder, sendNotification, delNotification, addMessage, delMessage, addQuote, delQuote,

@@ -71,9 +71,14 @@ const changePasswordSchema = z.object({
 const superClassUpdateSchema = z
   .object({
     name: className.optional(),
-    status: z.enum(["active", "disabled"]).optional()
+    status: z.enum(["active", "disabled"]).optional(),
+    maxStudents: z.number().int().min(0).max(999).optional(),
+    maxTeachers: z.number().int().min(0).max(999).optional()
   })
-  .refine((value) => value.name !== undefined || value.status !== undefined, "没有需要修改的字段");
+  .refine(
+    (value) => value.name !== undefined || value.status !== undefined || value.maxStudents !== undefined || value.maxTeachers !== undefined,
+    "没有需要修改的字段"
+  );
 
 const resetPasswordSchema = z.object({
   password
