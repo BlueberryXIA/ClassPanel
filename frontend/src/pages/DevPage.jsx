@@ -78,6 +78,10 @@ export default function DevPage() {
           <Box className="repo-meta"><b>GitHub 仓库</b><span>源码、更新日志与部署</span></Box>
           <Button className="repo-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</Button>
         </Box>
+        <Box className="maint-repo" sx={{ mt: 1 }}>
+          <Box className="repo-meta"><b>开源许可证</b><span>GNU Affero General Public License v3.0 only</span></Box>
+          <Button className="repo-link" href={GITHUB_URL + "/blob/main/LICENSE"} target="_blank" rel="noopener noreferrer">AGPL-3.0</Button>
+        </Box>
         <Box className="changelog">
           {CHANGELOG.map((c) => (
             <Box className="cl-item" key={c.ver}>

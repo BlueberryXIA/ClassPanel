@@ -1,10 +1,10 @@
 {
   "name": "class-nest-large-screen",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "班级小窝 Windows 大屏版客户端",
   "main": "main.js",
   "author": "BlueberryXIA",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "private": true,
   "scripts": {
     "start": "electron .",

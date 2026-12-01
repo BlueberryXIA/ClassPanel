@@ -23,7 +23,7 @@ export function UserAgreementDialog({ open, onClose }) {
 
         <Typography component="h3" sx={{ mt: 2, mb: 0.5, fontWeight: 900, color: "#4f3a35" }}>一、开源项目与自愿使用</Typography>
         <Typography component="p">
-          班级小窝是公开源代码的开源项目，不是商业服务，也不承诺持续在线、无错误或适合特定用途。你可以自行查看、审查、修改和部署代码；是否使用、如何部署以及使用后果由你自行判断和承担。项目按“现状”提供，作者和贡献者不对可用性、数据完整性或安全性作保证。
+          班级小窝是以 GNU Affero General Public License v3.0 only（AGPL-3.0-only）发布的公开源代码项目，不是商业服务，也不承诺持续在线、无错误或适合特定用途。你可以自行查看、审查、修改和部署代码；是否使用、如何部署以及使用后果由你自行判断和承担。项目按“现状”提供，作者和贡献者不对可用性、数据完整性或安全性作保证。如果你修改本项目并通过网络向其他用户提供服务，必须按 AGPL 第 13 条提供对应的完整源代码。
         </Typography>
 
         <Typography component="h3" sx={{ mt: 2, mb: 0.5, fontWeight: 900, color: "#4f3a35" }}>二、AI 辅助编写说明</Typography>
