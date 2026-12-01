@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>班级小窝 · ClassPanel 项目推广图</title>
+<style>
+  :root{
+    --cream:#fff8ef;
+    --paper:#fffdf8;
+    --ink:#3e2e28;
+    --ink-2:#5d4a42;
+    --muted:#8d786d;
+    --line:#f0dfd2;
+    --orange:#f47b4d;
+    --orange-2:#ff9f68;
+    --yellow:#ffc95e;
+    --green:#66b99b;
+    --green-soft:#e5f7f0;
+    --purple:#8b74c9;
+    --purple-soft:#f1ecff;
+    --blue:#6d9ed8;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;width:1920px;height:1080px;overflow:hidden}
+  body{
+    font-family:"HarmonyOS Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+    color:var(--ink);
+    background:var(--cream);
+  }
+  .poster{
+    position:relative;width:1920px;height:1080px;overflow:hidden;
+    padding:58px 76px 42px;
+    background:
+      radial-gradient(900px 600px at 94% 5%, rgba(255,190,111,.30), transparent 65%),
+      radial-gradient(800px 620px at 2% 95%, rgba(141,211,184,.22), transparent 67%),
+      linear-gradient(118deg,#fffaf3 0%,#fff8ee 48%,#fff3e5 100%);
+  }
+  .poster::before{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.55;
+    background-image:radial-gradient(#dfc9b7 1.2px,transparent 1.2px);
+    background-size:26px 26px;
+    mask-image:linear-gradient(90deg,rgba(0,0,0,.65),transparent 46%,rgba(0,0,0,.45));
+  }
+  .poster::after{
+    content:"";position:absolute;width:580px;height:580px;right:-190px;top:-220px;border-radius:50%;
+    border:1.5px solid rgba(232,152,102,.28);
+    box-shadow:0 0 0 44px rgba(255,214,166,.08),0 0 0 90px rgba(255,214,166,.05);
+  }
+  .shape{position:absolute;pointer-events:none;border-radius:999px}
+  .shape.one{width:260px;height:260px;left:-120px;top:270px;background:rgba(255,201,94,.13);filter:blur(1px)}
+  .shape.two{width:120px;height:120px;right:130px;bottom:74px;background:rgba(102,185,155,.14)}
+  .shape.three{width:30px;height:30px;left:710px;top:130px;background:rgba(244,123,77,.24)}
+  .shape.four{width:18px;height:18px;right:820px;top:430px;background:rgba(139,116,201,.22)}
+  .dotted-arc{
+    position:absolute;left:44px;top:175px;width:210px;height:210px;border-radius:50%;
+    border:2px dashed rgba(231,164,112,.38);opacity:.8;
+  }
+  .top{position:relative;z-index:5;display:flex;align-items:center;justify-content:space-between;height:72px}
+  .brand{display:flex;align-items:center;gap:15px}
+  .logo-box{width:64px;height:64px;border-radius:20px;background:#fffdf8;display:grid;place-items:center;border:1px solid #f1dfd0;box-shadow:0 10px 24px rgba(126,77,50,.10)}
+  .logo-box img{width:53px;height:53px;object-fit:contain;display:block}
+  .brand-name{font-size:25px;font-weight:900;letter-spacing:1px;line-height:1.1}
+  .brand-sub{font-size:10px;letter-spacing:3.5px;color:#a08a7c;font-weight:800;margin-top:6px;text-transform:uppercase}
+  .top-right{display:flex;align-items:center;gap:14px}
+  .open-source{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;background:#fff7ea;border:1px solid #edd6c0;color:#a15d35;font-size:11.5px;font-weight:900;letter-spacing:.4px}
+  .open-source i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(102,185,155,.15)}
+  .platforms{font-size:11.5px;color:#8b766a;font-weight:700;letter-spacing:.3px}
+  .hero{position:relative;z-index:4;display:grid;grid-template-columns:800px 1fr;gap:44px;height:770px;padding-top:58px}
+  .copy{position:relative;padding-top:16px}
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;padding:8px 13px;border-radius:999px;background:rgba(255,255,255,.72);border:1px solid #f0decb;color:#8e6c58;font-size:12px;font-weight:800;letter-spacing:.7px}
+  .eyebrow span{width:7px;height:7px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 5px rgba(244,123,77,.12)}
+  h1{margin:28px 0 0;font-size:126px;line-height:.98;letter-spacing:-5px;font-weight:900;color:#3c2c26}
+  h1 em{font-style:normal;color:var(--orange);position:relative;display:inline-block}
+  h1 em::after{content:"";position:absolute;left:4px;right:0;bottom:-12px;height:16px;border-radius:50%;background:linear-gradient(90deg,rgba(255,201,94,.64),rgba(255,201,94,.06));z-index:-1;transform:rotate(-1.5deg)}
+  .lead{margin:30px 0 0;font-size:21px;line-height:1.85;color:#725f54;font-weight:600;letter-spacing:.1px}
+  .lead strong{color:#44322c;font-weight:900}
+  .pills{display:flex;gap:10px;margin-top:30px;flex-wrap:wrap}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:999px;background:rgba(255,255,255,.74);border:1px solid #eedfd2;color:#67554a;font-size:12.5px;font-weight:800}
+  .pill .dot{width:8px;height:8px;border-radius:50%;background:var(--orange-2)}
+  .pill:nth-child(2) .dot{background:var(--green)}
+  .pill:nth-child(3) .dot{background:var(--purple)}
+  .pill:nth-child(4) .dot{background:var(--blue)}
+  .left-foot{position:absolute;left:0;bottom:6px;display:flex;align-items:center;gap:14px;color:#947f72;font-size:11.5px;font-weight:700}
+  .left-foot .repo{color:#654f44;font-weight:900;letter-spacing:.2px}
+  .left-foot .slash{color:#d8bfae}
+  .left-foot .email{color:#9a8174}
+  .visual{position:relative;height:700px}
+  .window{
+    position:absolute;right:0;top:4px;width:946px;height:602px;border-radius:26px;overflow:hidden;
+    background:#fffdf8;border:1px solid #ecd9c9;
+    box-shadow:0 38px 80px rgba(120,68,43,.20),0 10px 24px rgba(120,68,43,.08);
+  }
+  .window::before{content:"";position:absolute;inset:0;background:linear-gradient(130deg,rgba(255,255,255,.28),transparent 38%);pointer-events:none}
+  .win-bar{height:47px;display:flex;align-items:center;gap:14px;padding:0 20px;background:#fff9f1;border-bottom:1px solid #f0e1d5}
+  .dots{display:flex;gap:6px}
+  .dots i{width:9px;height:9px;border-radius:50%;display:block}
+  .dots i:nth-child(1){background:#f3a086}.dots i:nth-child(2){background:#f4ce78}.dots i:nth-child(3){background:#91c8a9}
+  .win-title{font-size:11px;color:#9b877a;font-weight:800;letter-spacing:.4px}
+  .win-sync{margin-left:auto;display:flex;align-items:center;gap:6px;color:#5c9e87;font-size:10px;font-weight:800}
+  .win-sync i{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(102,185,155,.13)}
+  .app{display:grid;grid-template-columns:62px 1fr;height:555px;background:#fffaf4}
+  .app-nav{background:#fff5e9;border-right:1px solid #f1e2d6;padding:18px 10px;display:flex;flex-direction:column;align-items:center;gap:17px}
+  .nav-logo{width:32px;height:32px;border-radius:10px;background:#fff;display:grid;place-items:center;border:1px solid #f0dfd0;margin-bottom:7px}
+  .nav-logo img{width:26px;height:26px;object-fit:contain}
+  .nav-ico{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#b7a095;font-size:14px}
+  .nav-ico.on{background:#ffe3cf;color:#c25b30;box-shadow:inset 3px 0 0 #f47b4d}
+  .app-main{padding:22px 25px 18px;min-width:0}
+  .app-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+  .app-head h3{margin:0;font-size:24px;font-weight:900;letter-spacing:-.4px}
+  .app-head p{margin:5px 0 0;color:#9b877a;font-size:10.5px;font-weight:700}
+  .class-pill{display:flex;align-items:center;gap:7px;padding:7px 12px;border-radius:999px;background:#fff;border:1px solid #edddcf;color:#7d6557;font-size:10.5px;font-weight:900}
+  .class-pill i{width:6px;height:6px;border-radius:50%;background:var(--green)}
+  .dash-grid{display:grid;grid-template-columns:1.32fr .86fr;gap:15px;height:445px}
+  .card{background:#fffdf9;border:1px solid #f1e2d6;border-radius:17px;overflow:hidden}
+  .hw-card{display:flex;flex-direction:column}
+  .card-hd{display:flex;align-items:center;padding:16px 18px 13px;border-bottom:1px dashed #f0e2d6}
+  .card-hd b{font-size:14px;font-weight:900}
+  .card-hd .count{margin-left:auto;color:#a28b7d;font-size:9.5px;font-weight:800}
+  .subject-row{display:flex;align-items:center;gap:12px;padding:13px 17px;border-bottom:1px solid #fbefe5}
+  .subject-row:last-child{border-bottom:0}
+  .subject{width:42px;height:30px;border-radius:8px;display:grid;place-items:center;font-size:11px;font-weight:900;flex:none}
+  .s1{background:#ffe1d3;color:#bd5b39}.s2{background:#e2f1ff;color:#4d7fb7}.s3{background:#e5f5ed;color:#478b72}.s4{background:#eee7ff;color:#7760b2}
+  .subject-row .txt{min-width:0;flex:1}
+  .subject-row .txt b{display:block;font-size:12.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .subject-row .txt small{display:block;margin-top:3px;color:#a18d80;font-size:9px;font-weight:600}
+  .subject-row .min{font-size:9px;color:#ad9485;font-weight:800;white-space:nowrap}
+  .hw-visual{margin-top:auto;display:flex;align-items:center;gap:8px;padding:10px 14px;background:#fff8ef;border-top:1px dashed #f0e2d6}
+  .thumb{width:45px;height:30px;border-radius:6px;border:1px solid rgba(0,0,0,.04)}
+  .thumb.a{background:linear-gradient(135deg,#ffd2a6,#e79b6a)}.thumb.b{background:linear-gradient(135deg,#b8d7f4,#7fa7d6)}.thumb.c{background:linear-gradient(135deg,#d5c9f2,#9f8ed4)}
+  .hw-visual span{margin-left:auto;font-size:9px;color:#a28b7d;font-weight:800}
+  .side-stack{display:flex;flex-direction:column;gap:13px}
+  .leave-card{padding:14px 16px}
+  .side-title{display:flex;align-items:center;font-size:12px;font-weight:900}
+  .side-title span{margin-left:auto;font-size:8.5px;color:#a18c7e;font-weight:700}
+  .leave-stats{display:flex;gap:8px;margin-top:10px}
+  .leave-stats div{flex:1;text-align:center;background:#f8fbf8;border:1px solid #e8f2ec;border-radius:10px;padding:7px 2px}
+  .leave-stats b{display:block;font-size:21px;line-height:1.1;font-weight:900}
+  .leave-stats span{display:block;margin-top:3px;font-size:8px;color:#9d8b7e;font-weight:700}
+  .leave-stats .warn{background:#fff7f0;border-color:#f4e3d3}
+  .leave-stats .warn b{color:#d17b42}
+  .remind-card{padding:14px 16px;background:#fffaf0;border-color:#f2e5cc}
+  .remind-card .side-title span{color:#c08b3f}
+  .remind-line{display:flex;gap:8px;margin-top:10px;font-size:10px;line-height:1.55;color:#7b6455;font-weight:700}
+  .remind-line i{width:7px;height:7px;border-radius:50%;background:#f2b35d;flex:none;margin-top:4px}
+  .quote-card{padding:14px 16px;background:linear-gradient(135deg,#fbfff9,#f4fbf2);border-color:#dceee2}
+  .quote-card .side-title span{color:#6ca48c}
+  .quote-text{margin-top:9px;font-size:11.5px;line-height:1.7;color:#587164;font-weight:700}
+  .quote-by{margin-top:5px;font-size:8.5px;color:#91a69a;font-weight:700;text-align:right}
+  .phone{
+    position:absolute;left:24px;bottom:-4px;width:226px;height:430px;border-radius:30px;padding:11px 10px;
+    background:#453630;border:5px solid #41322c;box-shadow:0 24px 55px rgba(87,47,31,.28);transform:rotate(-3deg);
+    color:#4b3931;
+  }
+  .phone-screen{height:100%;border-radius:21px;background:#fffaf3;overflow:hidden;position:relative;padding:18px 13px}
+  .notch{position:absolute;top:5px;left:50%;transform:translateX(-50%);width:48px;height:5px;border-radius:0 0 6px 6px;background:#41322c}
+  .phone-brand{display:flex;align-items:center;gap:7px;margin-top:4px}
+  .phone-brand img{width:23px;height:23px;object-fit:contain}
+  .phone-brand b{font-size:11px;font-weight:900}
+  .phone-date{margin-top:13px;color:#a08a7d;font-size:7.5px;font-weight:700}
+  .phone-h{margin-top:4px;font-size:16px;font-weight:900;letter-spacing:-.2px}
+  .phone-list{margin-top:12px;display:flex;flex-direction:column;gap:7px}
+  .p-item{background:#fff;border:1px solid #f1e3d7;border-radius:9px;padding:8px 8px 7px;display:flex;gap:6px;align-items:flex-start}
+  .p-dot{width:5px;height:5px;border-radius:50%;margin-top:3px;flex:none}
+  .p-item:nth-child(1) .p-dot{background:#f47b4d}.p-item:nth-child(2) .p-dot{background:#6d9ed8}.p-item:nth-child(3) .p-dot{background:#66b99b}
+  .p-item b{display:block;font-size:8px;line-height:1.35}.p-item small{display:block;color:#a18d80;font-size:6.5px;margin-top:2px}
+  .p-toast{position:absolute;left:10px;right:10px;bottom:12px;padding:9px 10px;border-radius:11px;background:#453630;color:#fff;box-shadow:0 10px 20px rgba(58,38,29,.25)}
+  .p-toast b{display:block;font-size:7.5px;font-weight:800}.p-toast small{display:block;color:#f5cfb7;font-size:6.5px;margin-top:3px}
+  .float-note{position:absolute;right:-7px;bottom:86px;padding:12px 16px;border-radius:16px;background:#fffdf8;border:1px solid #eddccc;box-shadow:0 16px 34px rgba(107,62,43,.15);transform:rotate(2deg)}
+  .float-note b{display:block;font-size:10.5px;font-weight:900;color:#5e493f}
+  .float-note span{display:block;margin-top:3px;font-size:8.5px;color:#a18b7d;font-weight:700}
+  .float-note .badge{position:absolute;right:-7px;top:-8px;background:#f47b4d;color:#fff;font-size:7px;font-weight:900;padding:3px 6px;border-radius:999px}
+  .bottom{position:absolute;left:76px;right:76px;bottom:42px;z-index:6}
+  .feature-strip{display:flex;align-items:center;gap:10px;padding:14px 18px;border-radius:18px;background:rgba(255,255,255,.68);border:1px solid rgba(236,218,204,.9);backdrop-filter:blur(10px)}
+  .feature{display:flex;align-items:center;gap:8px;padding:0 16px;border-right:1px solid #edded1;color:#665248;font-size:11px;font-weight:800;white-space:nowrap}
+  .feature:first-child{padding-left:2px}
+  .feature:last-child{border-right:0;margin-left:auto;padding-right:2px;color:#8d7669}
+  .feature .fi{width:25px;height:25px;border-radius:8px;display:grid;place-items:center;font-size:12px;background:#fff3e7}
+  .feature:nth-child(2) .fi{background:#eaf6f1}.feature:nth-child(3) .fi{background:#fff8e3}.feature:nth-child(4) .fi{background:#eef4ff}.feature:nth-child(5) .fi{background:#f1edff}.feature:nth-child(6) .fi{background:#fff2ed}
+  .footer-bottom{display:flex;align-items:center;margin-top:10px;padding:0 4px;color:#9b8578;font-size:10.5px;font-weight:700}
+  .footer-bottom b{color:#644f44;font-weight:900;letter-spacing:.2px}
+  .footer-bottom .sep{margin:0 10px;color:#d8c2b2}
+  .footer-bottom .mail{margin-left:auto;color:#8b7468}
+</style>
+</head>
+<body>
+<div class="poster">
+  <div class="shape one"></div><div class="shape two"></div><div class="shape three"></div><div class="shape four"></div><div class="dotted-arc"></div>
+
+  <header class="top">
+    <div class="brand">
+      <div class="logo-box"><img src="assets/icon.png" alt="班级小窝"></div>
+      <div><div class="brand-name">班级小窝</div><div class="brand-sub">ClassPanel · A warm class space</div></div>
+    </div>
+    <div class="top-right">
+      <div class="open-source"><i></i>AGPL-3.0 开源</div>
+      <div class="platforms">Web · Windows 大屏 · Android · ClassIsland</div>
+    </div>
+  </header>
+
+  <main class="hero">
+    <section class="copy">
+      <div class="eyebrow"><span></span>为一间教室而生的班级面板</div>
+      <h1>班级日常<br><em>一屏安放</em></h1>
+      <p class="lead">作业、请假、提醒、课表与回声洞，<br>在<strong>教室大屏</strong>和每个同学手机里同步。</p>
+      <div class="pills">
+        <span class="pill"><i class="dot"></i>教室大屏</span>
+        <span class="pill"><i class="dot"></i>手机同步</span>
+        <span class="pill"><i class="dot"></i>实时通知</span>
+        <span class="pill"><i class="dot"></i>开源免费</span>
+      </div>
+      <div class="left-foot">
+        <span class="repo">github.com/BlueberryXIA/ClassPanel</span>
+        <span class="slash">/</span>
+        <span class="email">blueberry_xia@qq.com</span>
+      </div>
+    </section>
+
+    <section class="visual">
+      <div class="window">
+        <div class="win-bar"><div class="dots"><i></i><i></i><i></i></div><div class="win-title">班级小窝 · 总览</div><div class="win-sync"><i></i>实时同步</div></div>
+        <div class="app">
+          <nav class="app-nav">
+            <div class="nav-logo"><img src="assets/icon.png" alt=""></div>
+            <div class="nav-ico on">⌂</div>
+            <div class="nav-ico">▦</div>
+            <div class="nav-ico">◷</div>
+            <div class="nav-ico">♧</div>
+            <div class="nav-ico">🔔</div>
+            <div class="nav-ico">✎</div>
+          </nav>
+          <div class="app-main">
+            <div class="app-head">
+              <div><h3>今日总览</h3><p>12月1日 · 星期二 · 作业 / 请假 / 提醒一屏看全</p></div>
+              <div class="class-pill"><i></i>高三（4）班</div>
+            </div>
+            <div class="dash-grid">
+              <div class="card hw-card">
+                <div class="card-hd"><b>📚 每日作业</b><span class="count">今天 · 6 项</span></div>
+                <div class="subject-row"><div class="subject s1">语文</div><div class="txt"><b>背诵《赤壁赋》全文</b><small>明天早读检查</small></div><span class="min">30 分钟</span></div>
+                <div class="subject-row"><div class="subject s2">数学</div><div class="txt"><b>导数专题练习 3-2</b><small>订正错题并拍照上传</small></div><span class="min">45 分钟</span></div>
+                <div class="subject-row"><div class="subject s3">英语</div><div class="txt"><b>Unit 5 单词默写</b><small>重点短语 20 个</small></div><span class="min">20 分钟</span></div>
+                <div class="subject-row"><div class="subject s4">物理</div><div class="txt"><b>电磁感应实验报告</b><small>小组合作完成</small></div><span class="min">25 分钟</span></div>
+                <div class="hw-visual"><div class="thumb a"></div><div class="thumb b"></div><div class="thumb c"></div><span>作业图片 · 3 张</span></div>
+              </div>
+              <div class="side-stack">
+                <div class="card leave-card">
+                  <div class="side-title">🌿 请假<span>今日</span></div>
+                  <div class="leave-stats"><div><b>42</b><span>应到</span></div><div><b>41</b><span>实到</span></div><div class="warn"><b>1</b><span>请假</span></div></div>
+                </div>
+                <div class="card remind-card">
+                  <div class="side-title">🔔 每日提醒<span>进行中</span></div>
+                  <div class="remind-line"><i></i><span>晚自习前交数学错题本</span></div>
+                </div>
+                <div class="card quote-card">
+                  <div class="side-title">💬 回声洞<span>今日一句</span></div>
+                  <div class="quote-text">“追风赶月莫停留，<br>平芜尽处是春山。”</div>
+                  <div class="quote-by">—— 班级小窝</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="phone">
+        <div class="phone-screen">
+          <div class="notch"></div>
+          <div class="phone-brand"><img src="assets/icon.png" alt=""><b>班级小窝</b></div>
+          <div class="phone-date">12月1日 · 星期二</div>
+          <div class="phone-h">今天，也要加油</div>
+          <div class="phone-list">
+            <div class="p-item"><i class="p-dot"></i><div><b>语文 · 背诵《赤壁赋》</b><small>明天早读检查</small></div></div>
+            <div class="p-item"><i class="p-dot"></i><div><b>数学 · 导数专题 3-2</b><small>45 分钟</small></div></div>
+            <div class="p-item"><i class="p-dot"></i><div><b>英语 · Unit 5 单词</b><small>20 分钟</small></div></div>
+          </div>
+          <div class="p-toast"><b>🔔 新的作业通知</b><small>数学老师刚刚发布了作业</small></div>
+        </div>
+      </div>
+      <div class="float-note"><span class="badge">LIVE</span><b>教室大屏 · 实时同步</b><span>作业更新，大屏立即刷新</span></div>
+    </section>
+  </main>
+
+  <footer class="bottom">
+    <div class="feature-strip">
+      <div class="feature"><span class="fi">📚</span>作业管理</div>
+      <div class="feature"><span class="fi">🌿</span>请假统计</div>
+      <div class="feature"><span class="fi">🔔</span>每日提醒</div>
+      <div class="feature"><span class="fi">🖥️</span>教室大屏</div>
+      <div class="feature"><span class="fi">📱</span>多端同步</div>
+      <div class="feature"><span class="fi">💬</span>回声洞</div>
+      <div class="feature">为班级做的小工具 · 也欢迎你的建议</div>
+    </div>
+    <div class="footer-bottom"><b>班级小窝 ClassPanel</b><span class="sep">·</span>开源班级管理项目<span class="sep">·</span>AGPL-3.0-only<span class="mail">反馈：blueberry_xia@qq.com</span></div>
+  </footer>
+</div>
+</body>
+</html>
