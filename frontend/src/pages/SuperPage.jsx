@@ -10,6 +10,7 @@ import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { apiRequest } from "../api.js";
+import { AgreementGate, UserAgreementDialog } from "../components/UserAgreement.jsx";
 
 const SUPER_KEY = "classpanel_super_session_v2";
 
@@ -30,10 +31,13 @@ function useSuperSession() {
 function SuperLogin({ onLogin }) {
   const [form, setForm] = useState({ username: "", password: "" });
   const [busy, setBusy] = useState(false);
+  const [agreed, setAgreed] = useState(false);
+  const [showAgreement, setShowAgreement] = useState(false);
   const [err, setErr] = useState("");
   async function submit(e) {
     e.preventDefault();
     setErr("");
+    if (!agreed) { setErr("请先阅读并同意用户协议"); setShowAgreement(true); return; }
     if (!form.username || !form.password) { setErr("请输入账号和密码"); return; }
     setBusy(true);
     try {
@@ -56,6 +60,7 @@ function SuperLogin({ onLogin }) {
         <Box component="form" onSubmit={submit}>
           <TextField fullWidth size="small" label="总管理员账号" margin="dense" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} autoComplete="username" />
           <TextField fullWidth size="small" label="密码" type="password" margin="dense" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} autoComplete="current-password" />
+          <AgreementGate checked={agreed} onChange={setAgreed} onOpen={() => setShowAgreement(true)} />
           <Typography sx={{ minHeight: 18, mt: 0.5, color: "#d9697a", fontSize: 12, fontWeight: 700 }}>{err}</Typography>
           <Button fullWidth variant="contained" type="submit" disabled={busy} sx={{ mt: 1.5, py: 1 }}>{busy ? "登录中…" : "登录控制台"}</Button>
         </Box>
@@ -63,6 +68,7 @@ function SuperLogin({ onLogin }) {
           注册命令：<code>cd backend &amp;&amp; npm run super:create</code><br />前端没有注册总管理员的入口
         </Typography>
       </Paper>
+      <UserAgreementDialog open={showAgreement} onClose={() => setShowAgreement(false)} />
     </Box>
   );
 }

@@ -199,6 +199,11 @@ async function loginWithToken({ silent = false } = {}) {
   const token = String($("token").value || "").trim();
   if (!server) { setLoginError("请填写正确的服务器地址，例如 http://192.168.1.10:3001"); return false; }
   if (!token) { setLoginError("请填写班级令牌"); return false; }
+  if (!$("agreeCheckbox").checked) {
+    setLoginError("请先阅读并同意用户协议");
+    $("agreementModal").hidden = false;
+    return false;
+  }
   setLoginError("");
   setBusy($("loginBtn"), true, "正在连接…");
   try {
@@ -678,9 +683,19 @@ $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   await loginWithToken();
 });
+$("agreeOpen").addEventListener("click", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  $("agreementModal").hidden = false;
+});
+$("agreeClose").addEventListener("click", () => { $("agreementModal").hidden = true; });
+$("agreementModal").addEventListener("click", (event) => {
+  if (event.target === $("agreementModal")) $("agreementModal").hidden = true;
+});
 $("minimizeBtn").addEventListener("click", () => desktop && desktop.minimizeToTray());
 $("switchBtn").addEventListener("click", () => {
   stopRealtime();
+  $("agreeCheckbox").checked = false;
   state.jwt = "";
   state.payload = null;
   state.notificationsInitialized = false;

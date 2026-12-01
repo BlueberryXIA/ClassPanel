@@ -5,6 +5,7 @@ import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import AddHomeRoundedIcon from "@mui/icons-material/AddHomeRounded";
 import { apiRequest } from "../api.js";
 import { useApp } from "../state/AppContext.jsx";
+import { AgreementGate, UserAgreementDialog } from "../components/UserAgreement.jsx";
 
 const tabs = [
   { key: "homework", label: "作业查看", icon: <MenuBookRoundedIcon fontSize="small" /> },
@@ -81,6 +82,8 @@ export default function LoginPage() {
   const [publicError, setPublicError] = useState("");
   const [publicData, setPublicData] = useState(null);
   const [busy, setBusy] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [showAgreement, setShowAgreement] = useState(false);
   const [err, setErr] = useState({ account: "", register: "" });
   const [account, setAccount] = useState({ username: "", password: "" });
   const [reg, setReg] = useState({
@@ -149,6 +152,11 @@ export default function LoginPage() {
   async function submitAccount(e) {
     e.preventDefault();
     setError("account", "");
+    if (!agreed) {
+      setError("account", "请先阅读并同意用户协议");
+      setShowAgreement(true);
+      return;
+    }
     if (!account.username || !account.password) {
       setError("account", "请输入班级账号和密码");
       return;
@@ -197,6 +205,11 @@ export default function LoginPage() {
   async function submitRegister(e) {
     e.preventDefault();
     setError("register", "");
+    if (!agreed) {
+      setError("register", "请先阅读并同意用户协议");
+      setShowAgreement(true);
+      return;
+    }
     if (!isLocal && !reg.registrationCode.trim()) { setError("register", "请填写总管理员提供的注册码"); return; }
     if (!reg.className.trim()) { setError("register", "请填写班级名称"); return; }
     if (Array.from(reg.className.trim()).length > 10) { setError("register", "班级名称最多 10 个字符"); return; }
@@ -495,6 +508,10 @@ export default function LoginPage() {
           </>
         )}
 
+        {!needsStorage && !storageError && (firstSetup || tab !== "homework") ? (
+          <AgreementGate checked={agreed} onChange={setAgreed} onOpen={() => setShowAgreement(true)} />
+        ) : null}
+
         <Typography className="login-foot">
           {isLocal ? (
             <>本机单机模式 · {needsStorage ? "请选择存储方式" : storageError ? "数据库异常" : appConfig.storageMode === "supabase" ? "Supabase 数据库" : "本地 SQLite"}</>
@@ -503,6 +520,7 @@ export default function LoginPage() {
           )}
         </Typography>
       </Box>
+      <UserAgreementDialog open={showAgreement} onClose={() => setShowAgreement(false)} />
     </Box>
   );
 }

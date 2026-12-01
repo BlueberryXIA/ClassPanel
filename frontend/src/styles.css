@@ -1375,3 +1375,12 @@ body.board-display .hw-image-frame{border-color:#ead8ca;background:#fffdfa}
 .echo-hitokoto{background:linear-gradient(120deg,#fffaf4,#f8f3ff);border-style:dashed}
 .echo-hitokoto .q{color:#5d4c63}
 .echo-hitokoto-note{margin-top:7px;font-size:calc(10.5px * var(--fs));font-weight:600;color:#a08a9a}
+
+/* ============ 用户协议 ============ */
+.agreement-gate{margin-top:14px;padding:9px 11px;border:1px solid #f0dfd2;border-radius:11px;background:#fffaf4;text-align:left}
+.agreement-gate .MuiFormControlLabel-root{align-items:flex-start;margin:0}
+.agreement-gate .MuiCheckbox-root{padding:1px 7px 0 0}
+.agreement-label{font-size:calc(10.5px * var(--fs));line-height:1.65;color:#75666d;font-weight:600}
+.agreement-link{border:0;background:none;padding:0;margin:0 1px;color:#a85232;font:inherit;font-weight:900;cursor:pointer;text-decoration:underline}
+.agreement-link:hover{color:#c45c3d}
+.agreement-gate+.login-err{margin-top:5px}

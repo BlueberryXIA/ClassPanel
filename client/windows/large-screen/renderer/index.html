@@ -22,11 +22,41 @@
       <label for="token">班级令牌</label>
       <input id="token" type="password" spellcheck="false" placeholder="粘贴班级电脑令牌" autocomplete="off">
 
+      <label class="agreement-gate">
+        <input id="agreeCheckbox" type="checkbox">
+        <span>我已阅读并同意 <button id="agreeOpen" class="agreement-link" type="button">《用户协议》</button>，理解本项目为开源项目、含 AI 辅助代码，需自行评估风险，并承诺不填写敏感个人隐私、使用独立密码。</span>
+      </label>
       <p id="loginError" class="error"></p>
       <button id="loginBtn" class="primary" type="submit">进入全屏总览</button>
       <p class="login-note">令牌由班级管理员通过后端控制台生成，仅用于班级电脑大屏。</p>
       <p id="appVersion" class="version"></p>
     </form>
+    <div id="agreementModal" class="agreement-modal" hidden>
+      <div class="agreement-dialog">
+        <h2>班级小窝用户协议</h2>
+        <div class="agreement-content">
+          <p>请在使用班级小窝前完整阅读本协议。勾选“我已阅读并同意”并登录，即表示你理解并接受以下内容。</p>
+          <h3>一、开源项目与自愿使用</h3>
+          <p>班级小窝是公开源代码的开源项目，不是商业服务，不承诺持续在线、无错误或适合特定用途。是否使用、如何部署及使用后果由你自行判断和承担，项目按“现状”提供。</p>
+          <h3>二、AI 辅助编写说明</h3>
+          <p>本项目有大量内容由 AI 辅助编写，可能存在逻辑错误、兼容性问题、安全漏洞或其他缺陷。使用前应自行审查、测试并备份数据，作者和贡献者不承担赔偿责任。</p>
+          <h3>三、请勿填写个人隐私信息</h3>
+          <p>请勿填写身份证号、住址、手机号、银行卡、密码、健康信息等敏感个人隐私。班级名单、生日等数据也应遵循最小必要原则并取得必要授权。部署者可能拥有服务器和数据库的完整访问权限。</p>
+          <h3>四、密码与账号安全</h3>
+          <p>请使用不常用、独立且足够复杂的密码，不要复用邮箱、支付、社交账号或其他重要软件的密码，避免其他平台泄露时影响你的重要账号。请妥善保管班级令牌、管理员账号和服务器配置。</p>
+          <h3>五、使用规范</h3>
+          <p>你应遵守法律法规、学校规章制度及未成年人保护要求。不得进行非法活动、未经授权访问他人数据、传播违法或侵权内容、攻击服务器或干扰其他用户。</p>
+          <h3>六、第三方服务</h3>
+          <p>回声洞空状态可能请求 Hitokoto 一言接口获取内容，相关请求和内容受第三方服务条款约束。外部链接请自行判断是否访问。</p>
+          <h3>七、责任限制</h3>
+          <p>在法律允许的最大范围内，作者、贡献者和维护者不对数据丢失、服务中断、账号或隐私泄露、教学损失等承担责任。请自行做好备份、权限隔离和访问控制。</p>
+          <h3>八、协议更新</h3>
+          <p>本协议可能随项目更新调整。继续使用即视为接受更新内容。源码与反馈：https://github.com/BlueberryXIA/ClassPanel</p>
+          <p class="agreement-note">本协议是项目风险提示和使用约定，不构成法律意见。</p>
+        </div>
+        <button id="agreeClose" class="primary" type="button">我已阅读</button>
+      </div>
+    </div>
   </section>
 
   <section id="display" class="display-screen" hidden>

@@ -172,3 +172,17 @@ button{cursor:pointer}
 .homework-images{flex:none;display:flex;gap:clamp(6px,.6vw,14px);height:clamp(160px,27vh,560px);padding:clamp(7px,.55vw,14px) clamp(10px,.8vw,20px);border-top:1px dashed #efe0d3;background:linear-gradient(180deg,#fffaf4,#fffdf9);overflow:hidden}
 .homework-image-frame{flex:1 1 0;min-width:0;height:100%;border-radius:clamp(8px,.65vw,16px);overflow:hidden;border:1px solid #eddccd;background:#fff;display:flex;align-items:center;justify-content:center}
 .homework-image-frame img{width:100%;height:100%;object-fit:contain;display:block}
+
+/* ============ 用户协议 ============ */
+.agreement-gate{display:flex;align-items:flex-start;gap:8px;margin-top:13px;padding:9px 11px;border:1px solid #f0dfd2;border-radius:11px;background:#fffaf4;text-align:left;font-size:clamp(10px,.62vw,15px);line-height:1.65;color:#75666d;font-weight:600;cursor:pointer}
+.agreement-gate input{flex:none;margin-top:3px;accent-color:#e98957}
+.agreement-link{border:0;background:none;padding:0;margin:0 1px;color:#a85232;font:inherit;font-weight:900;cursor:pointer;text-decoration:underline}
+.agreement-modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(69,50,50,.34);backdrop-filter:blur(8px)}
+.agreement-modal[hidden]{display:none}
+.agreement-dialog{width:min(720px,100%);max-height:88vh;overflow:auto;background:#fffdf8;border:1px solid #f0ddd0;border-radius:24px;padding:24px 28px;box-shadow:0 30px 80px rgba(105,62,50,.28)}
+.agreement-dialog h2{margin:0 0 12px;color:#4f3a35;font-size:calc(20px * var(--fs))}
+.agreement-content{color:#5f504a;font-size:calc(12px * var(--fs));line-height:1.8}
+.agreement-content h3{margin:16px 0 4px;color:#4f3a35;font-size:calc(13px * var(--fs))}
+.agreement-content p{margin:0 0 8px}
+.agreement-note{color:#9a8579;font-size:calc(10.5px * var(--fs))!important;margin-top:14px!important}
+.agreement-dialog>.primary{width:100%;margin-top:15px}
