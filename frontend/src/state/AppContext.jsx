@@ -424,12 +424,13 @@ export function AppProvider({ children }) {
     });
   }, [update]);
 
-  const addHomework = useCallback((subject, title, minutes, due) => {
+  const addHomework = useCallback((subject, title, minutes, due, images) => {
     const t = todayStr();
     update((draft) => {
       draft.homeworks.push({
         id: uid(), subject, title: String(title || "").trim(), note: "",
         minutes: Number(minutes) || 0, due: due || t, done: false,
+        images: Array.isArray(images) ? images.filter(Boolean).slice(0, 3) : [],
         date: t, created: Date.now(), createdLabel: "今天 布置"
       });
       return draft;

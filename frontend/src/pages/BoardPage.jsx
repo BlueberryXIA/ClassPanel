@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, InputBase, Paper, TextField, Typography } from "@mui/material";
 import ChevronLeftRoundedIcon from "@mui/icons-material/ChevronLeftRounded";
@@ -7,6 +7,7 @@ import AddRoundedIcon from "@mui/icons-material/AddRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
+import { compressHomeworkImage } from "../image.js";
 
 const CAL_WEEK = ["日","一","二","三","四","五","六"];
 import {
@@ -105,17 +106,57 @@ function HomeworkItem({ hw, editable }) {
   );
 }
 
+function HomeworkImages({ images }) {
+  if (!images.length) return null;
+  return (
+    <Box className="hw-images">
+      {images.map((item, index) => (
+        <Box className="hw-image-frame" key={item.id || item.src.slice(-32) + "-" + index}>
+          <img src={item.src} alt={item.subject ? item.subject + "作业图片" : "作业图片"} />
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
 function AddPanel({ subject, onClose }) {
-  const { addHomework } = useApp();
+  const { addHomework, toast } = useApp();
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState("");
   const [dueOn, setDueOn] = useState(false);
   const [due, setDue] = useState(todayStr());
+  const [images, setImages] = useState([]);
+  const [imageBusy, setImageBusy] = useState(false);
+  const fileRef = useRef(null);
+
+  async function onImages(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length) return;
+    const room = Math.max(0, 3 - images.length);
+    if (!room) { toast("每份作业最多附加 3 张图片", "🖼️"); return; }
+    setImageBusy(true);
+    try {
+      const next = [];
+      for (const file of files.slice(0, room)) {
+        try {
+          next.push(await compressHomeworkImage(file));
+        } catch (err) {
+          toast((file && file.name ? file.name + "：" : "") + (err.message || "图片处理失败"), "⚠️");
+        }
+      }
+      if (next.length) setImages((prev) => [...prev, ...next].slice(0, 3));
+    } finally {
+      setImageBusy(false);
+    }
+  }
+
   const submit = () => {
-    if (!title.trim()) return;
-    addHomework(subject, title, minutes, dueOn ? due : todayStr());
+    if (!title.trim() || imageBusy) return;
+    addHomework(subject, title, minutes, dueOn ? due : todayStr(), images);
     onClose();
   };
+
   return (
     <Box className="hw-add-panel">
       <InputBase
@@ -123,7 +164,7 @@ function AddPanel({ subject, onClose }) {
         autoFocus
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
         placeholder={"写" + subject + "作业内容，回车添加"}
       />
       <Box className="hw-add-fields">
@@ -131,9 +172,24 @@ function AddPanel({ subject, onClose }) {
         <label><Checkbox size="small" checked={dueOn} onChange={(e) => setDueOn(e.target.checked)} /> 截止日期</label>
         <TextField type="date" size="small" value={due} disabled={!dueOn} onChange={(e) => setDue(e.target.value)} sx={{ width: 150 }} />
       </Box>
+      <Box className="hw-add-images">
+        {images.map((src, index) => (
+          <Box className="hw-add-image" key={index}>
+            <img src={src} alt={"待添加图片 " + (index + 1)} />
+            <button type="button" onClick={() => setImages((prev) => prev.filter((_, i) => i !== index))} title="移除图片">×</button>
+          </Box>
+        ))}
+        {images.length < 3 ? (
+          <Button className="hw-image-add" size="small" onClick={() => fileRef.current && fileRef.current.click()} disabled={imageBusy}>
+            {imageBusy ? "处理中…" : "＋ 图片"}
+          </Button>
+        ) : null}
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={onImages} />
+      </Box>
+      <Typography className="hw-image-tip">图片会显示在作业面板底部，最多 3 张；建议使用清晰的照片或截图。</Typography>
       <Box className="hw-add-actions">
         <Button className="hw-mini cancel" size="small" onClick={onClose}>取消</Button>
-        <Button className="hw-mini add" size="small" onClick={submit}>添加</Button>
+        <Button className="hw-mini add" size="small" onClick={submit} disabled={imageBusy}>{imageBusy ? "处理图片…" : "添加"}</Button>
       </Box>
     </Box>
   );
@@ -162,6 +218,19 @@ export default function BoardPage() {
       return h.date <= today && due >= today;
     });
   }, [store.homeworks, selected, today, isToday]);
+
+  const allImages = useMemo(() => {
+    const seen = new Set();
+    const images = [];
+    activeHw.forEach((hw) => {
+      (Array.isArray(hw.images) ? hw.images : []).forEach((src) => {
+        if (!src || seen.has(src)) return;
+        seen.add(src);
+        images.push({ id: hw.id + "-" + images.length, src, subject: hw.subject });
+      });
+    });
+    return images;
+  }, [activeHw]);
 
   const grouped = useMemo(() => {
     const groups = {}, order = [];
@@ -249,6 +318,7 @@ export default function BoardPage() {
               <Box className="empty"><span className="big">📚</span>{isToday ? "今天没有作业" : "这天没有主页显示的作业"}</Box>
             )}
           </Box>
+          <HomeworkImages images={allImages} />
           {isToday && !boardDisplay ? <Box className="hw-weekend-note">📌 周末作业请标注好截止日期</Box> : null}
         </Paper>
 

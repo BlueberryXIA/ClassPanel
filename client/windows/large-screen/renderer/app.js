@@ -493,6 +493,34 @@ function renderHeader() {
     : "正在读取班级数据…";
 }
 
+function renderHomeworkImages(list) {
+  const root = $("homeworkImages");
+  root.replaceChildren();
+  const images = [];
+  const seen = new Set();
+  (Array.isArray(list) ? list : []).forEach((hw) => {
+    (Array.isArray(hw.images) ? hw.images : []).forEach((src) => {
+      if (!src || seen.has(src)) return;
+      seen.add(src);
+      images.push({ src, subject: hw.subject || "作业" });
+    });
+  });
+  if (!images.length) {
+    root.hidden = true;
+    return;
+  }
+  root.hidden = false;
+  images.forEach((item) => {
+    const frame = make("div", "homework-image-frame");
+    const img = document.createElement("img");
+    img.src = item.src;
+    img.alt = item.subject + "作业图片";
+    img.loading = "lazy";
+    frame.append(img);
+    root.append(frame);
+  });
+}
+
 function renderHomeworks() {
   const root = $("homeworkList");
   root.replaceChildren();
@@ -505,6 +533,7 @@ function renderHomeworks() {
     const empty = make("div", "empty");
     empty.append(make("span", "emoji", "📚"), make("span", "", "今天没有作业"));
     root.append(empty);
+    renderHomeworkImages([]);
     return;
   }
   const groups = new Map();
@@ -535,6 +564,7 @@ function renderHomeworks() {
     row.append(chip, main);
     root.append(row);
   });
+  renderHomeworkImages(list);
 }
 
 function renderLeaves() {
