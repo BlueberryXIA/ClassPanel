@@ -59,6 +59,17 @@ export default function DevPage() {
         </Typography>
       </Paper>
 
+      <Paper className="card" elevation={0} sx={{ mt: 2 }}>
+        <Box className="card-hd"><Box className="ico purple">✨</Box><Typography component="h2">鸣谢</Typography><Box className="spacer" /><Typography className="sub">回声洞一言内容</Typography></Box>
+        <Typography className="sync-desc">
+          回声洞空状态的一言内容由 <a href="https://hitokoto.cn/" target="_blank" rel="noopener noreferrer" style={{ color: "#6f58a8", fontWeight: 800 }}>Hitokoto · 一言</a> 提供。感谢 Hitokoto 及所有句子贡献者。
+        </Typography>
+        <Box className="btn-row" sx={{ mt: 1 }}>
+          <Button className="btn ghost tiny" href="https://hitokoto.cn/" target="_blank" rel="noopener noreferrer">访问 Hitokoto</Button>
+          <Button className="btn ghost tiny" href="https://developer.hitokoto.cn/" target="_blank" rel="noopener noreferrer">API 文档</Button>
+        </Box>
+      </Paper>
+
       <Paper className="card maint-card" elevation={0} sx={{ mt: 2 }}>
         <Box className="card-hd"><Box className="ico purple">🛠️</Box><Typography component="h2">维护</Typography><Box className="spacer" /><Typography className="sub">更新日志 · 代码仓库</Typography></Box>
         <Box className="maint-notice apology"><b>致歉</b>因维护差错与服务器异常导致数据丢失，特此道歉</Box>

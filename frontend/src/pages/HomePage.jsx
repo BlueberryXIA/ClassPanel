@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Avatar, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
+import { hitokotoAttribution, useHitokoto } from "../hitokoto.js";
 import {
   beijingDate, birthdayDisplayName, birthdaySorted, birthdayText, currentQuote,
   dateLabel, fmtSyncTime, leaveStat, pad, remindActive, subjectOnHome, todayStr
@@ -84,6 +85,9 @@ export default function HomePage() {
   const className = (store.settings && store.settings.className) || "班级";
   const quote = currentQuote(store);
   const hasQuote = !!(quote.q && quote.q.t);
+  const hitokoto = useHitokoto(!hasQuote);
+  const fallbackQuote = !hasQuote && hitokoto ? hitokoto.text : "";
+  const quoteIsFallback = !hasQuote && !!fallbackQuote;
   const isFav = hasQuote && (store.favorites || []).indexOf(quote.q.t) >= 0;
   const sorted = birthdaySorted(store);
   const todays = sorted.filter((x) => x.days === 0);
@@ -124,10 +128,11 @@ export default function HomePage() {
         <Paper className="hero" elevation={0}>
           <Box className="hero-in">
             <Typography className="hero-greet">{greet}，{className}</Typography>
-            <Typography className={"hero-quote" + (hasQuote ? "" : " empty")}>
-              {hasQuote ? quote.q.t : "回声洞还没有句子，去工具箱写一句吧。"}
+            <Typography className={"hero-quote" + (hasQuote || quoteIsFallback ? "" : " empty")}>
+              {hasQuote ? quote.q.t : quoteIsFallback ? fallbackQuote : "回声洞还没有句子，去工具箱写一句吧。"}
             </Typography>
             {hasQuote && quote.q.by ? <Typography className="hero-by">—— {quote.q.by}</Typography> : null}
+            {quoteIsFallback ? <Typography className="hero-by">—— {hitokotoAttribution(hitokoto)}</Typography> : null}
             <Box className="hero-meta">
               {hasQuote ? (
                 <>
@@ -137,6 +142,12 @@ export default function HomePage() {
                   <Typography component="span" sx={{ ml: "auto", fontSize: 11, color: "#75604f", fontWeight: 700 }}>
                     {quote.idx + 1} / {store.quotes.length}
                   </Typography>
+                </>
+              ) : quoteIsFallback ? (
+                <>
+                  <Box component="span" className="quote-tag">{hitokoto.category}</Box>
+                  <Typography component="span" sx={{ fontSize: 11, color: "#75604f", fontWeight: 700 }}>一言 · 每小时更新</Typography>
+                  <Button className="qbtn" size="small" onClick={() => navigate("/tools")}>去回声洞添加 ›</Button>
                 </>
               ) : isMember ? null : (
                 <Button className="qbtn" size="small" onClick={() => navigate("/tools")}>去回声洞添加 ›</Button>

@@ -4,6 +4,7 @@ import {
 } from "@mui/material";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useApp } from "../state/AppContext.jsx";
+import { hitokotoAttribution, useHitokoto } from "../hitokoto.js";
 import { beijingDate, fmtSyncTime, pad, teacherSorted, studentSorted } from "../utils.js";
 
 const TAGS = ["励志", "学习", "坚持", "心态", "班级", "自省", "其他"];
@@ -106,6 +107,7 @@ function LinksCard() {
 function EchoCard() {
   const { store, canEdit, toast, addQuote, delQuote } = useApp();
   const editable = canEdit("echo");
+  const hitokoto = useHitokoto(!store.quotes.length);
   const [text, setText] = useState("");
   const [tag, setTag] = useState("励志");
   const [by, setBy] = useState("");
@@ -140,7 +142,14 @@ function EchoCard() {
                 <Box className="q">{q.t}<Box className="meta"><span className="tag">{q.tag || "其他"}</span>{q.by ? <span className="by">—— {q.by}</span> : null}</Box></Box>
                 {editable ? <IconButton size="small" onClick={() => delQuote(q.id)}><CloseRoundedIcon fontSize="small" /></IconButton> : null}
               </Box>
-            )) : <Box className="echo-empty">回声洞还没有句子</Box>}
+            )) : hitokoto ? (
+              <Box className="echo-item echo-hitokoto">
+                <Box className="q">{hitokoto.text}
+                  <Box className="meta"><span className="tag">{hitokoto.category}</span><span className="by">—— {hitokotoAttribution(hitokoto)}</span></Box>
+                </Box>
+                <Typography className="echo-hitokoto-note">班级还没有句子，先由「一言」陪一会儿。</Typography>
+              </Box>
+            ) : <Box className="echo-empty">回声洞还没有句子</Box>}
           </Box>
         </Box>
       </Box>

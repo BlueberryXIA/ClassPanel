@@ -227,6 +227,18 @@ GET /api/public/classes/:classId/homeworks
 
 ---
 
+## 回声洞一言
+
+当班级回声洞没有任何句子时，页面会从 [Hitokoto · 一言](https://hitokoto.cn/) 随机获取一句文学、影视、哲学或诗词内容：
+
+- 每个浏览器每小时最多请求一次
+- 结果缓存在本机 `localStorage`
+- 获取失败时使用旧缓存；没有缓存则保留原空状态
+- 首页回声洞卡片和工具箱回声洞都会显示一言
+- 开发页已添加 Hitokoto 鸣谢和跳转链接
+
+---
+
 ## Windows 大屏客户端
 
 源码位于 [`client/windows/large-screen`](client/windows/large-screen)。
@@ -453,7 +465,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.14`：
+完整版本记录见应用内「开发」页；当前为 `v3.15`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

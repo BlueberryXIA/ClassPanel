@@ -1370,3 +1370,8 @@ background-image:radial-gradient(rgba(255,243,228,.05) 1px,transparent 1px);back
 .hw-image-frame img{width:100%;height:100%;object-fit:contain;display:block}
 body.board-display .hw-images{height:clamp(180px,32vh,540px);padding:8px 4px 4px;border-top:0;background:transparent}
 body.board-display .hw-image-frame{border-color:#ead8ca;background:#fffdfa}
+
+/* ============ 一言回声洞占位 ============ */
+.echo-hitokoto{background:linear-gradient(120deg,#fffaf4,#f8f3ff);border-style:dashed}
+.echo-hitokoto .q{color:#5d4c63}
+.echo-hitokoto-note{margin-top:7px;font-size:calc(10.5px * var(--fs));font-weight:600;color:#a08a9a}
