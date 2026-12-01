@@ -98,6 +98,8 @@ export default function SettingsPage() {
     addStudent, editStudent, delStudent, addTeacher, editTeacher, delTeacher,
     sendNotification, delNotification,
     changePassword, logout,
+    tokens, tokensLoading, refreshTokens, createToken, revokeToken,
+    appConfig,
     uiPrefs, setPref, session, isMain, isMember
   } = useApp();
   const canSet = canEdit("settings");
@@ -114,10 +116,14 @@ export default function SettingsPage() {
   const [pwd, setPwd] = useState({ old: "", next: "", confirm: "" });
   const [noticeTitle, setNoticeTitle] = useState("");
   const [noticeContent, setNoticeContent] = useState("");
+  const [tokenLabel, setTokenLabel] = useState("");
+  const [tokenDays, setTokenDays] = useState("365");
+  const [tokenBusy, setTokenBusy] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [accountEdit, setAccountEdit] = useState(null);
   const currentUsername = (session && session.account && session.account.username) || "";
+  const activeTokens = (Array.isArray(tokens) ? tokens : []).filter((t) => t && !t.revoked && !t.expired);
 
   async function loadAccounts() {
     if (!isAdmin || !session || !session.class) return;
@@ -190,6 +196,11 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, session && session.token]);
 
+  useEffect(() => {
+    if (isAdmin && session && appConfig.mode !== "local") refreshTokens();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, session && session.token, appConfig.mode]);
+
   useEffect(() => { setClassName(store.settings.className || ""); setExamDate(store.settings.examDate || ""); }, [store.settings.className, store.settings.examDate]);
   useEffect(() => { setSubjects(store.settings.homeSubjects || []); }, [store.settings.homeSubjects]);
 
@@ -223,6 +234,40 @@ export default function SettingsPage() {
     if (form.id) editTeacher(form.id, payload); else addTeacher(payload);
     setTeacherEdit(null);
     toast("教师档案已保存", "👩‍🏫");
+  }
+
+  async function submitToken() {
+    if (activeTokens.length >= 3) {
+      toast("每个班级最多同时保留 3 个有效登录令牌", "🎟️");
+      return;
+    }
+    setTokenBusy(true);
+    try {
+      await createToken(tokenLabel.trim(), Number(tokenDays));
+      setTokenLabel("");
+    } catch (e2) {
+      toast("生成令牌失败：" + (e2.message || e2), "⚠️");
+    } finally {
+      setTokenBusy(false);
+    }
+  }
+
+  async function removeToken(token) {
+    if (!window.confirm("确定删除这个登录令牌吗？删除后使用该令牌的客户端将无法登录。")) return;
+    try {
+      await revokeToken(token.id);
+    } catch (e2) {
+      toast("删除令牌失败：" + (e2.message || e2), "⚠️");
+    }
+  }
+
+  async function copyToken(token) {
+    try {
+      await navigator.clipboard.writeText(token);
+      toast("登录令牌已复制", "📋");
+    } catch (_) {
+      window.prompt("复制登录令牌", token);
+    }
   }
 
   function submitLogout() {
@@ -435,6 +480,41 @@ export default function SettingsPage() {
         </Box>
         <Typography className="pref-note">显示模式字号只在「今日总览 · 显示模式」生效。显示设置只保存在本机。</Typography>
       </Paper>
+
+      {isAdmin && appConfig.mode !== "local" ? (
+        <Paper className="card" elevation={0} sx={{ mt: 2 }}>
+          <Box className="card-hd"><Box className="ico blue">🎟️</Box><Typography component="h2">班级登录令牌</Typography><Box className="spacer" /><Typography className="sub">{activeTokens.length} / 3 个有效</Typography></Box>
+          <Typography className="sync-desc">用于大屏客户端登录班级。每个班级最多同时保留 3 个有效令牌；删除或过期后不再占用名额。</Typography>
+          <Box className="token-create">
+            <TextField size="small" label="备注" placeholder="例如：教室大屏" value={tokenLabel} onChange={(e) => setTokenLabel(e.target.value)} disabled={activeTokens.length >= 3 || tokenBusy} />
+            <TextField select size="small" label="有效期" value={tokenDays} onChange={(e) => setTokenDays(e.target.value)} disabled={activeTokens.length >= 3 || tokenBusy}>
+              <MenuItem value="30">30 天</MenuItem>
+              <MenuItem value="90">90 天</MenuItem>
+              <MenuItem value="365">365 天</MenuItem>
+              <MenuItem value="0">永久</MenuItem>
+            </TextField>
+            <Button className="btn" onClick={submitToken} disabled={activeTokens.length >= 3 || tokenBusy || tokensLoading} sx={{ whiteSpace: "nowrap" }}>
+              {tokenBusy ? "生成中…" : "生成令牌"}
+            </Button>
+          </Box>
+          <Typography className="pref-note">{activeTokens.length >= 3 ? "已达到 3 个有效令牌上限，请先删除一个再创建。" : "令牌只显示给班级管理员，请妥善保管。"}</Typography>
+          <Box className="token-list">
+            {tokensLoading ? <Box className="mini-empty">正在加载令牌…</Box> : activeTokens.length ? activeTokens.map((token) => (
+              <Box className="token-row" key={token.id}>
+                <Box className="token-main">
+                  <Box className="token-label">{token.label || "未命名令牌"}<span>{token.permanent ? "永久有效" : "到期 " + new Date(token.expiresAt).toLocaleString("zh-CN", { hour12: false })}</span></Box>
+                  <code className="token-code">{token.token}</code>
+                  <Box className="token-meta">创建于 {token.createdAt ? new Date(token.createdAt).toLocaleString("zh-CN", { hour12: false }) : "未知"}</Box>
+                </Box>
+                <Box className="token-actions">
+                  <Button size="small" variant="outlined" onClick={() => copyToken(token.token)}>复制</Button>
+                  <Button size="small" variant="outlined" color="error" onClick={() => removeToken(token)}>删除</Button>
+                </Box>
+              </Box>
+            )) : <Box className="mini-empty">还没有有效登录令牌</Box>}
+          </Box>
+        </Paper>
+      ) : null}
 
       <Paper className="card" elevation={0} sx={{ mt: 2 }}>
         <Box className="card-hd"><Box className="ico orange">👋</Box><Typography component="h2">登录状态</Typography><Box className="spacer" /><Typography className="sub">{isAdmin ? "班级管理员" : "普通账号"}</Typography></Box>

@@ -700,7 +700,7 @@ export function AppProvider({ children }) {
       body: { label, expiresInDays: days === 0 ? null : Number(days) }
     });
     await refreshTokens();
-    toast("访客令牌已生成", "🎟️");
+    toast("登录令牌已生成", "🎟️");
     return data.token;
   }, [refreshTokens, toast]);
 
@@ -709,7 +709,7 @@ export function AppProvider({ children }) {
     if (!s || !s.class) return;
     await apiRequest("/classes/" + s.class.id + "/tokens/" + id, { method: "DELETE", token: s.token });
     await refreshTokens();
-    toast("令牌已撤销", "🚫");
+    toast("登录令牌已删除", "🚫");
   }, [refreshTokens, toast]);
 
   const changePassword = useCallback(async (currentPassword, newPassword) => {

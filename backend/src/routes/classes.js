@@ -318,14 +318,46 @@ router.post(
     }
     const token = crypto.randomBytes(32).toString("base64url");
     const expiresAt = days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
-    const result = await query(
-      `INSERT INTO access_tokens (class_id, token, label, expires_at, created_by)
-       VALUES (?, ?, ?, ?, ?)`,
-      [req.params.classId, token, label || "", expiresAt, req.auth.adminId]
-    );
+    let insertId;
+    try {
+      insertId = await withTransaction(async (conn) => {
+        // 锁住班级行，串行化同一班级的令牌创建，避免并发下超过 3 个。
+        const [classRows] = await conn.execute("SELECT id FROM classes WHERE id = ? FOR UPDATE", [req.params.classId]);
+        if (!classRows.length) {
+          const error = new Error("班级不存在");
+          error.code = "TOKEN_CLASS_NOT_FOUND";
+          throw error;
+        }
+        const [activeRows] = await conn.execute(
+          `SELECT COUNT(*) AS count FROM access_tokens
+            WHERE class_id = ? AND revoked = 0
+              AND (expires_at IS NULL OR expires_at > NOW())`,
+          [req.params.classId]
+        );
+        if (Number(activeRows[0].count) >= 3) {
+          const error = new Error("每个班级最多同时持有 3 个有效登录令牌");
+          error.code = "TOKEN_LIMIT_REACHED";
+          throw error;
+        }
+        const [created] = await conn.execute(
+          `INSERT INTO access_tokens (class_id, token, label, expires_at, created_by)
+           VALUES (?, ?, ?, ?, ?)`,
+          [req.params.classId, token, label || "", expiresAt, req.auth.adminId]
+        );
+        return created.insertId;
+      });
+    } catch (error) {
+      if (error && error.code === "TOKEN_LIMIT_REACHED") {
+        return res.status(409).json({ error: "token_limit_reached", message: error.message });
+      }
+      if (error && error.code === "TOKEN_CLASS_NOT_FOUND") {
+        return res.status(404).json({ error: "class_not_found", message: error.message });
+      }
+      throw error;
+    }
     const rows = await query(
       "SELECT id, token, label, expires_at, revoked, created_at FROM access_tokens WHERE id = ?",
-      [result.insertId]
+      [insertId]
     );
     const row = rows[0];
     res.status(201).json({

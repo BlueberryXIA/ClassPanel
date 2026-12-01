@@ -1345,3 +1345,15 @@ background-image:radial-gradient(rgba(255,243,228,.05) 1px,transparent 1px);back
 .logout-user{min-width:0}
 .logout-user b{display:block;font-size:calc(13px * var(--fs));font-weight:900;color:#5b4640;overflow-wrap:anywhere}
 .logout-user span{display:block;margin-top:3px;font-size:calc(10.5px * var(--fs));font-weight:700;color:#9a8275}
+
+/* ============ 班级登录令牌 ============ */
+.token-create{display:grid;grid-template-columns:minmax(150px,1fr) minmax(110px,150px) auto;gap:9px;align-items:start;margin-top:12px}
+.token-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.token-row{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid #eadfd4;border-radius:12px;background:#fffdf9}
+.token-main{flex:1;min-width:0}
+.token-label{font-size:calc(12.5px * var(--fs));font-weight:900;color:#5b4640}
+.token-label span{margin-left:8px;font-size:calc(10.5px * var(--fs));font-weight:700;color:#a08a7d}
+.token-code{display:block;margin-top:4px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:calc(11px * var(--fs));line-height:1.55;color:#7a5c4d;word-break:break-all}
+.token-meta{margin-top:4px;font-size:calc(10px * var(--fs));font-weight:700;color:#a08a7d}
+.token-actions{display:flex;gap:6px;flex:none;flex-wrap:wrap}
+@media(max-width:560px){.token-create{grid-template-columns:1fr}.token-row{flex-direction:column}.token-actions{width:100%}}

@@ -60,6 +60,18 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const activeRows = await query(
+    `SELECT COUNT(*) AS count FROM access_tokens
+      WHERE class_id = ? AND revoked = 0
+        AND (expires_at IS NULL OR expires_at > NOW())`,
+    [cls.id]
+  );
+  if (Number(activeRows[0].count) >= 3) {
+    console.error("每个班级最多同时持有 3 个有效登录令牌，请先撤销旧令牌。");
+    process.exitCode = 1;
+    return;
+  }
+
   const token = crypto.randomBytes(32).toString("base64url");
   const expiresAt = days ? new Date(Date.now() + days * 24 * 60 * 60 * 1000) : null;
   const result = await query(
