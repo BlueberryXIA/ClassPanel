@@ -6,6 +6,7 @@ const { getStore, getLocalStatus, configureStorage } = require("./store");
 const { initialPayload, sanitizePayload } = require("../state");
 const realtime = require("../realtime");
 const { DEFAULT_LIMITS, limitViolation } = require("../class-limits");
+const { DEFAULT_RETENTION_DAYS, prunePayload } = require("../retention");
 const {
   validateBody,
   localStorageSetupSchema,
@@ -174,7 +175,22 @@ router.get("/classes/:classId/state", auth, classAccess, async (req, res, next) 
   try {
     const state = await req.store.getState();
     if (!state) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
-    res.json({ revision: Number(state.revision), updatedAt: state.updatedAt, payload: sanitizePayload(state.payload), limits: DEFAULT_LIMITS });
+    const pruned = prunePayload(sanitizePayload(state.payload), { permanent: false });
+    let revision = Number(state.revision);
+    let updatedAt = state.updatedAt;
+    if (pruned.removed) {
+      const cls = await req.store.getClass();
+      const saved = await req.store.saveState({ payload: pruned.payload, className: cls ? cls.name : "" });
+      revision = Number(saved.revision);
+      updatedAt = saved.updatedAt;
+    }
+    res.json({
+      revision,
+      updatedAt,
+      payload: pruned.payload,
+      limits: DEFAULT_LIMITS,
+      retention: { days: DEFAULT_RETENTION_DAYS, permanent: false }
+    });
   } catch (error) { next(error); }
 });
 
@@ -183,9 +199,11 @@ router.put("/classes/:classId/state", auth, classAccess, async (req, res, next) 
     if (req.auth.role === "class_member") return res.status(403).json({ error: "forbidden", message: "普通账号只能查看，不能修改班级信息" });
     const validation = stateSchema.safeParse(req.body || {});
     if (!validation.success) return res.status(400).json({ error: "validation_error", message: validation.error.issues[0]?.message || "数据格式不正确" });
-    const payload = sanitizePayload(validation.data.payload);
+    let payload = sanitizePayload(validation.data.payload);
     const cls = await req.store.getClass();
     if (!cls) return res.status(404).json({ error: "class_not_found", message: "本机还没有班级" });
+    const pruned = prunePayload(payload, { permanent: false });
+    payload = pruned.payload;
     const current = await req.store.getState();
     const currentPayload = sanitizePayload(current && current.payload ? current.payload : {});
     const violation = limitViolation(payload, currentPayload, DEFAULT_LIMITS);
@@ -198,7 +216,13 @@ router.put("/classes/:classId/state", auth, classAccess, async (req, res, next) 
     if (!payload.settings || typeof payload.settings !== "object") payload.settings = {};
     payload.settings.className = className;
     const saved = await req.store.saveState({ payload, className });
-    res.json({ revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload, limits: DEFAULT_LIMITS });
+    res.json({
+      revision: Number(saved.revision),
+      updatedAt: saved.updatedAt,
+      payload: saved.payload,
+      limits: DEFAULT_LIMITS,
+      retention: { days: DEFAULT_RETENTION_DAYS, permanent: false }
+    });
     realtime.broadcastState(1, { revision: Number(saved.revision), updatedAt: saved.updatedAt, payload: saved.payload });
   } catch (error) { next(error); }
 });

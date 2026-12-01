@@ -647,15 +647,28 @@ export function AppProvider({ children }) {
     });
   }, [update]);
 
-  const exportData = useCallback(() => {
-    const blob = new Blob([JSON.stringify(storeRef.current, null, 2)], { type: "application/json;charset=utf-8" });
+  const exportData = useCallback(async () => {
+    const currentSession = sessionRef.current;
+    let payload = storeRef.current;
+    let className = (storeRef.current.settings && storeRef.current.settings.className) || "班级";
+    if (currentSession && currentSession.class && currentSession.token && appConfig.mode !== "local") {
+      try {
+        const data = await apiRequest("/classes/" + currentSession.class.id + "/export", { token: currentSession.token });
+        if (data && data.payload) payload = data.payload;
+        if (data && data.class && data.class.name) className = data.class.name;
+      } catch (error) {
+        toast("导出失败：" + (error.message || error), "⚠️");
+        return;
+      }
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "班级小屋备份_" + todayStr() + ".json";
+    a.download = className + "_备份_" + todayStr() + ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast("已导出备份文件", "💾");
-  }, [toast]);
+    toast("已导出本班数据", "💾");
+  }, [toast, appConfig.mode]);
 
   const importData = useCallback((file) => new Promise((resolve, reject) => {
     const reader = new FileReader();

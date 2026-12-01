@@ -83,6 +83,18 @@ async function migrateHomeworkShare(conn) {
   }
 }
 
+async function migratePermanentStorage(conn) {
+  const [columns] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND COLUMN_NAME = 'permanent_storage'`,
+    [config.db.database]
+  );
+  if (!columns.length) {
+    await conn.query("ALTER TABLE classes ADD COLUMN permanent_storage TINYINT(1) NOT NULL DEFAULT 0 AFTER homework_share_created_at");
+    console.log("[db:init] 已增加 classes.permanent_storage");
+  }
+}
+
 async function main() {
   const schemaPath = path.join(__dirname, "..", "sql", "schema.sql");
   const schema = fs.readFileSync(schemaPath, "utf8");
@@ -104,6 +116,7 @@ async function main() {
     await migrateAccountSchema(conn);
     await migrateClassLimits(conn);
     await migrateHomeworkShare(conn);
+    await migratePermanentStorage(conn);
     console.log(`[db:init] schema 已应用到 ${config.db.host}:${config.db.port}/${config.db.database}`);
   } finally {
     await conn.end();

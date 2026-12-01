@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions,
   DialogContent, DialogTitle, IconButton, InputAdornment, MenuItem, Paper, Select,
-  Snackbar, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
-  TextField, Typography
+  Snackbar, Stack, Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
+  TextField, Typography, FormControlLabel
 } from "@mui/material";
 import SearchRoundedIcon from "@mui/icons-material/SearchRounded";
 import RefreshRoundedIcon from "@mui/icons-material/RefreshRounded";
@@ -94,7 +94,7 @@ export default function SuperPage() {
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState({ open: false, msg: "" });
   const [detail, setDetail] = useState(null);
-  const [limitForm, setLimitForm] = useState({ maxStudents: 60, maxTeachers: 15 });
+  const [limitForm, setLimitForm] = useState({ maxStudents: 60, maxTeachers: 15, permanentStorage: false });
 
   function notify(msg) { setToast({ open: true, msg }); }
 
@@ -224,7 +224,8 @@ export default function SuperPage() {
     if (!detail) return;
     setLimitForm({
       maxStudents: detail["class"].maxStudents == null ? 60 : detail["class"].maxStudents,
-      maxTeachers: detail["class"].maxTeachers == null ? 15 : detail["class"].maxTeachers
+      maxTeachers: detail["class"].maxTeachers == null ? 15 : detail["class"].maxTeachers,
+      permanentStorage: !!detail["class"].permanentStorage
     });
   }, [detail]);
 
@@ -240,7 +241,7 @@ export default function SuperPage() {
       return;
     }
     try {
-      await api("/super/classes/" + c.id, { method: "PATCH", body: { maxStudents, maxTeachers } });
+      await api("/super/classes/" + c.id, { method: "PATCH", body: { maxStudents, maxTeachers, permanentStorage: !!limitForm.permanentStorage } });
       notify("人数上限已更新");
       setDetail(null);
       loadAll();
@@ -374,7 +375,7 @@ export default function SuperPage() {
                 <TableRow key={c.id} hover>
                   <TableCell>
                     <Typography sx={{ fontWeight: 800, fontSize: 13.5 }}>{c.name}</Typography>
-                    <Typography sx={{ color: "#75666d", fontSize: 11, fontWeight: 600 }}>#{c.id} · 学生 {c.students_count || 0}/{c.max_students == null ? 60 : c.max_students} · 教师 {c.teachers_count || 0}/{c.max_teachers == null ? 15 : c.max_teachers}</Typography>
+                    <Typography sx={{ color: "#75666d", fontSize: 11, fontWeight: 600 }}>#{c.id} · 学生 {c.students_count || 0}/{c.max_students == null ? 60 : c.max_students} · 教师 {c.teachers_count || 0}/{c.max_teachers == null ? 15 : c.max_teachers} · {c.permanent_storage ? "永久保存" : "保留 30 天"}</Typography>
                   </TableCell>
                   <TableCell><Typography sx={{ fontSize: 12.5 }}>{c.admin_username || "—"}</Typography><Typography sx={{ color: "#75666d", fontSize: 11 }}>{c.admin_display_name || ""}</Typography></TableCell>
                   <TableCell><Chip size="small" label={(c.students_count || 0) + " 学生"} sx={{ mr: 0.5 }} /><Chip size="small" label={(c.homeworks_count || 0) + " 作业"} /></TableCell>
@@ -429,6 +430,15 @@ export default function SuperPage() {
                 <Button variant="outlined" onClick={() => saveLimits(d["class"])}>保存上限</Button>
               </Box>
               <Typography sx={{ mt: 1, fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>默认学生 60 人、教师 15 人。调低上限不会删除已有档案，但班级无法继续新增到上限以上。</Typography>
+
+              <Typography sx={{ mt: 2, mb: 0.5, fontWeight: 800, fontSize: 13 }}>数据保留</Typography>
+              <FormControlLabel
+                control={<Switch checked={!!limitForm.permanentStorage} onChange={(e) => setLimitForm({ ...limitForm, permanentStorage: e.target.checked })} />}
+                label="永久保存该班级所有数据"
+              />
+              <Typography sx={{ fontSize: 11.5, color: "#75666d", fontWeight: 600, lineHeight: 1.7 }}>
+                关闭时默认只保留最近 30 天的作业、请假、提醒、留言、通知、调课和已解决反馈等历史记录；学生档案、教师档案、设置、课程表和回声洞不会因保留策略被删除。开启后不再自动清理该班级数据。
+              </Typography>
 
               <Typography sx={{ mt: 2, mb: 0.5, fontWeight: 800, fontSize: 13 }}>令牌登录（最近 100 个，仅客户端使用）</Typography>
               <Stack spacing={0.5}>

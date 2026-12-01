@@ -42,7 +42,7 @@ export default function DevPage() {
         <Box className="card-hd"><Box className="ico blue">🔄</Box><Typography component="h2">服务器与数据</Typography><Box className="spacer" /><Typography className="sub">{isLocal ? "SQLite · 本机单机" : "MySQL · 前后端分离"}</Typography></Box>
         <Typography className="sync-desc">班级数据通过后端 API 保存到{isLocal ? "本机 SQLite" : " MySQL Community"}。当前接口：<b style={{ color: "#6b5a52" }}>{apiBase}</b>。页面每 15 秒自动检查服务器更新。</Typography>
         <Box className="btn-row">
-          <Button className="btn ghost tiny" onClick={exportData}>导出全部数据</Button>
+          <Button className="btn ghost tiny" onClick={exportData}>导出本班数据</Button>
           {isAdmin ? <Button className="btn ghost tiny" onClick={() => fileRef.current && fileRef.current.click()}>导入数据</Button> : null}
           {isAdmin ? <Button className="btn ghost tiny" onClick={() => { if (window.confirm("确定清空本班全部数据吗？建议先导出备份。")) resetAll(); }} sx={{ color: "#d9697a", borderColor: "#f6d6da" }}>清空全部</Button> : null}
           <input ref={fileRef} type="file" accept=".json" hidden onChange={onFile} />

@@ -9,6 +9,7 @@ const { initialPayload, sanitizePayload, stateSummary } = require("../state");
 const { buildGuestPayload } = require("../guest-permissions");
 const realtime = require("../realtime");
 const { limitsFromRow, limitViolation } = require("../class-limits");
+const { DEFAULT_RETENTION_DAYS, prunePayload } = require("../retention");
 const {
   registerSchema,
   stateSchema,
@@ -148,7 +149,7 @@ router.get(
   requireClassAccess,
   asyncHandler(async (req, res) => {
     const rows = await query(
-      `SELECT s.payload, s.revision, s.updated_at, c.max_students, c.max_teachers
+      `SELECT s.payload, s.revision, s.updated_at, c.max_students, c.max_teachers, c.permanent_storage
          FROM class_states s
          JOIN classes c ON c.id = s.class_id
         WHERE s.class_id = ? LIMIT 1`,
@@ -156,11 +157,20 @@ router.get(
     );
     if (!rows.length) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
     const row = rows[0];
+    const pruned = prunePayload(sanitizePayload(row.payload), { permanent: !!row.permanent_storage });
+    if (pruned.removed) {
+      await query(
+        "UPDATE class_states SET payload = CAST(? AS JSON), revision = revision + 1 WHERE class_id = ?",
+        [JSON.stringify(pruned.payload), req.params.classId]
+      );
+      row.revision = Number(row.revision) + 1;
+    }
     res.json({
       revision: Number(row.revision),
       updatedAt: row.updated_at,
-      payload: sanitizePayload(row.payload),
-      limits: limitsFromRow(row)
+      payload: pruned.payload,
+      limits: limitsFromRow(row),
+      retention: { days: DEFAULT_RETENTION_DAYS, permanent: !!row.permanent_storage }
     });
   })
 );
@@ -217,7 +227,7 @@ router.put(
 
     const incoming = validation.data.payload;
     const rows = await query(
-      `SELECT c.name AS class_name, c.max_students, c.max_teachers, s.payload, s.revision
+      `SELECT c.name AS class_name, c.max_students, c.max_teachers, c.permanent_storage, s.payload, s.revision
          FROM classes c
          LEFT JOIN class_states s ON s.class_id = c.id
         WHERE c.id = ? LIMIT 1`,
@@ -239,6 +249,9 @@ router.put(
     if (violation) {
       return res.status(409).json({ error: "class_limit_exceeded", message: violation });
     }
+
+    const pruned = prunePayload(nextPayload, { permanent: !!current.permanent_storage });
+    nextPayload = pruned.payload;
 
     // 班级名称以 classes 表为权威数据源；管理员修改时同步更新，非法或重名则回退
     let className = String(current.class_name || "");
@@ -277,12 +290,44 @@ router.put(
       revision: Number(row.revision),
       updatedAt: row.updated_at,
       payload: responsePayload,
-      limits
+      limits,
+      retention: { days: DEFAULT_RETENTION_DAYS, permanent: !!current.permanent_storage }
     });
     realtime.broadcastState(Number(req.params.classId), {
       revision: Number(row.revision),
       updatedAt: row.updated_at,
       payload: responsePayload
+    });
+  })
+);
+
+router.get(
+  "/:classId/export",
+  authenticate,
+  requireClassAccount,
+  asyncHandler(async (req, res) => {
+    const rows = await query(
+      `SELECT c.name, c.permanent_storage, s.payload, s.revision
+         FROM classes c
+         LEFT JOIN class_states s ON s.class_id = c.id
+        WHERE c.id = ? LIMIT 1`,
+      [req.params.classId]
+    );
+    if (!rows.length) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+    if (!rows[0].payload) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
+    const pruned = prunePayload(sanitizePayload(rows[0].payload), { permanent: !!rows[0].permanent_storage });
+    if (pruned.removed) {
+      await query(
+        "UPDATE class_states SET payload = CAST(? AS JSON), revision = revision + 1 WHERE class_id = ?",
+        [JSON.stringify(pruned.payload), req.params.classId]
+      );
+    }
+    res.set("Cache-Control", "no-store");
+    res.json({
+      class: { name: rows[0].name },
+      exportedAt: new Date().toISOString(),
+      retention: { days: DEFAULT_RETENTION_DAYS, permanent: !!rows[0].permanent_storage },
+      payload: pruned.payload
     });
   })
 );

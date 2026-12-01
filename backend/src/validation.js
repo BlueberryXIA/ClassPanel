@@ -73,10 +73,12 @@ const superClassUpdateSchema = z
     name: className.optional(),
     status: z.enum(["active", "disabled"]).optional(),
     maxStudents: z.number().int().min(0).max(999).optional(),
-    maxTeachers: z.number().int().min(0).max(999).optional()
+    maxTeachers: z.number().int().min(0).max(999).optional(),
+    permanentStorage: z.boolean().optional()
   })
   .refine(
-    (value) => value.name !== undefined || value.status !== undefined || value.maxStudents !== undefined || value.maxTeachers !== undefined,
+    (value) => value.name !== undefined || value.status !== undefined || value.maxStudents !== undefined
+      || value.maxTeachers !== undefined || value.permanentStorage !== undefined,
     "没有需要修改的字段"
   );
 

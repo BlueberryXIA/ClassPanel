@@ -12,6 +12,11 @@ if (config.local) {
 }
 
 const app = createApp();
+if (!config.local) {
+  const { query } = require("./db");
+  const { startRetentionWorker } = require("./retention");
+  startRetentionWorker(query);
+}
 const server = app.listen(config.port, config.host, () => {
   const shownHost = config.host === "0.0.0.0" ? "局域网可访问" : config.host;
   if (config.local) {
