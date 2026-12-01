@@ -75,6 +75,41 @@ function createPublicRouter({ localMode = false } = {}) {
     res.json({ classes: rows.map((row) => ({ id: Number(row.id), name: row.name })) });
   }));
 
+  router.get("/homework-share/:token", publicLimiter, asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const token = String(req.params.token || "").trim();
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) {
+      return res.status(404).json({ error: "share_not_found", message: "作业直连无效或已失效" });
+    }
+
+    const { query } = require("../db");
+    const rows = await query(
+      `SELECT c.name, c.status, c.homework_share_created_at, s.payload
+         FROM classes c
+         LEFT JOIN class_states s ON s.class_id = c.id
+        WHERE c.homework_share_token = ? LIMIT 1`,
+      [token]
+    );
+    if (!rows.length || rows[0].status !== "active") {
+      return res.status(404).json({ error: "share_not_found", message: "作业直连无效或已失效" });
+    }
+
+    const range = buildRange(3);
+    const payload = asObject(rows[0].payload);
+    const homeworks = (Array.isArray(payload.homeworks) ? payload.homeworks : [])
+      .map(publicHomework)
+      .filter(Boolean)
+      .filter((item) => item.date && item.date >= range.from && item.date <= range.to)
+      .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.created || 0) - (a.created || 0));
+
+    res.json({
+      class: { name: rows[0].name },
+      range,
+      homeworks,
+      sharedAt: rows[0].homework_share_created_at
+    });
+  }));
+
   router.get("/classes/:classId/homeworks", publicLimiter, asyncHandler(async (req, res) => {
     res.set("Cache-Control", "no-store");
     const classId = Number(req.params.classId);

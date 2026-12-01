@@ -19,10 +19,13 @@ CREATE TABLE IF NOT EXISTS classes (
   status ENUM('active', 'disabled') NOT NULL DEFAULT 'active',
   max_students INT UNSIGNED NOT NULL DEFAULT 60,
   max_teachers INT UNSIGNED NOT NULL DEFAULT 15,
+  homework_share_token CHAR(43) NULL,
+  homework_share_created_at DATETIME NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uk_classes_name (name)
+  UNIQUE KEY uk_classes_name (name),
+  UNIQUE KEY uk_classes_homework_share (homework_share_token)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS class_admins (

@@ -57,6 +57,32 @@ async function migrateClassLimits(conn) {
   }
 }
 
+async function migrateHomeworkShare(conn) {
+  const [columns] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes'
+        AND COLUMN_NAME IN ('homework_share_token', 'homework_share_created_at')`,
+    [config.db.database]
+  );
+  const names = new Set(columns.map((row) => row.COLUMN_NAME));
+  if (!names.has("homework_share_token")) {
+    await conn.query("ALTER TABLE classes ADD COLUMN homework_share_token CHAR(43) NULL AFTER max_teachers");
+    console.log("[db:init] 已增加 classes.homework_share_token");
+  }
+  if (!names.has("homework_share_created_at")) {
+    await conn.query("ALTER TABLE classes ADD COLUMN homework_share_created_at DATETIME NULL AFTER homework_share_token");
+    console.log("[db:init] 已增加 classes.homework_share_created_at");
+  }
+  const [indexes] = await conn.query(
+    "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'uk_classes_homework_share'",
+    [config.db.database]
+  );
+  if (!indexes.length) {
+    await conn.query("ALTER TABLE classes ADD UNIQUE INDEX uk_classes_homework_share (homework_share_token)");
+    console.log("[db:init] 已增加班级作业直连索引");
+  }
+}
+
 async function main() {
   const schemaPath = path.join(__dirname, "..", "sql", "schema.sql");
   const schema = fs.readFileSync(schemaPath, "utf8");
@@ -77,6 +103,7 @@ async function main() {
     await conn.query(schema);
     await migrateAccountSchema(conn);
     await migrateClassLimits(conn);
+    await migrateHomeworkShare(conn);
     console.log(`[db:init] schema 已应用到 ${config.db.host}:${config.db.port}/${config.db.database}`);
   } finally {
     await conn.end();

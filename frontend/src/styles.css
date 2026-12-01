@@ -1387,3 +1387,59 @@ body.board-display .hw-image-frame{border-color:#ead8ca;background:#fffdfa}
 .agreement-link{border:0;background:none;padding:0;margin:0 1px;color:#a85232;font:inherit;font-weight:900;cursor:pointer;text-decoration:underline}
 .agreement-link:hover{color:#c45c3d}
 .agreement-gate+.login-err{margin-top:5px}
+
+/* ============ 作业列表直连页 ============ */
+.hw-share-page{min-height:100vh;padding:28px clamp(16px,4vw,54px) 44px;background:radial-gradient(900px 520px at 90% -10%,rgba(255,201,148,.35),transparent 65%),radial-gradient(700px 500px at 0% 100%,rgba(160,218,193,.20),transparent 65%),#fff8ef;color:#4d3b33}
+.hw-share-brand{max-width:840px;margin:0 auto 18px;display:flex;align-items:center;gap:12px}
+.hw-share-brand img{width:46px;height:46px;object-fit:contain;border-radius:14px;background:#fffdf8;border:1px solid #f0dfd0;box-shadow:0 8px 18px rgba(126,77,50,.08)}
+.hw-share-brand b{display:block;font-size:17px;font-weight:900;letter-spacing:.5px}
+.hw-share-brand span{display:block;margin-top:2px;color:#a18a7c;font-size:10.5px;font-weight:700;letter-spacing:.8px}
+.hw-share-card{max-width:840px;margin:0 auto;background:rgba(255,253,248,.96);border:1px solid #eeddd0;border-radius:26px;box-shadow:0 24px 60px rgba(120,68,43,.12);overflow:hidden}
+.hw-share-head{padding:clamp(24px,4vw,42px) clamp(22px,4vw,44px) 20px;background:linear-gradient(135deg,#fff8ef,#fffdf9 55%,#f8fffb);border-bottom:1px dashed #f0e2d6}
+.hw-share-kicker{display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;background:#fff0e3;border:1px solid #f2d8c4;color:#b2633e;font-size:10px;font-weight:900;letter-spacing:.6px}
+.hw-share-head h1{margin:14px 0 0;font-size:clamp(28px,4.2vw,42px);line-height:1.15;letter-spacing:-1px;font-weight:900;color:#3e2d27}
+.hw-share-range{margin:8px 0 0;color:#9b8578;font-size:12px;font-weight:700;letter-spacing:.2px}
+.hw-share-list{padding:8px clamp(16px,3vw,30px) 8px}
+.hw-share-day{padding:16px 0 5px;border-bottom:1px dashed #f0e2d6}
+.hw-share-day:last-child{border-bottom:0;padding-bottom:18px}
+.hw-share-day-hd{display:flex;align-items:baseline;gap:9px;padding:0 7px;margin-bottom:7px}
+.hw-share-day-hd b{font-size:13px;font-weight:900;color:#5b463c}
+.hw-share-day-hd span{color:#aa9487;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.hw-share-item{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;margin:4px 0;border-radius:12px;background:#fffaf4;border:1px solid #f4e7dc}
+.hw-share-subject{flex:none;min-width:44px;padding:4px 7px;border-radius:7px;background:#ffe1d3;color:#b55a38;font-size:11px;font-weight:900;text-align:center}
+.hw-share-main{min-width:0;flex:1}
+.hw-share-main b{display:block;font-size:14px;line-height:1.5;font-weight:800;color:#4a3730;word-break:break-word}
+.hw-share-main span{display:block;margin-top:3px;color:#a08a7e;font-size:10.5px;font-weight:700}
+.hw-share-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:14px clamp(18px,3vw,28px);border-top:1px solid #f0e2d6;background:#fff9f2;color:#ad988a;font-size:10px;font-weight:700}
+.hw-share-state{min-height:360px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:40px;text-align:center;color:#8b7568}
+.hw-share-state h1{margin:2px 0 0;color:#4a3730;font-size:22px;font-weight:900}
+.hw-share-state p{margin:0}
+.hw-share-state-desc{font-size:12px;color:#a08a7c;max-width:360px;line-height:1.7}
+.hw-share-state-icon{width:62px;height:62px;border-radius:20px;background:#fff1e5;display:grid;place-items:center;font-size:27px;margin-bottom:4px}
+.hw-share-empty{display:flex;flex-direction:column;align-items:center;gap:5px;padding:58px 20px;color:#a18b7c;text-align:center}
+.hw-share-empty span{font-size:34px}
+.hw-share-empty b{color:#645047;font-size:14px;font-weight:900}
+.hw-share-empty small{font-size:11px;font-weight:600}
+@media(max-width:640px){
+.hw-share-page{padding:16px 12px 26px}
+.hw-share-brand{margin-bottom:12px}
+.hw-share-brand img{width:40px;height:40px}
+.hw-share-card{border-radius:20px}
+.hw-share-head{padding:22px 18px 16px}
+.hw-share-list{padding:6px 10px}
+.hw-share-item{padding:10px}
+.hw-share-main b{font-size:13px}
+.hw-share-foot{padding:12px 16px;line-height:1.7}
+}
+
+/* ============ 作业直连管理 ============ */
+.share-link-row{display:flex;align-items:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.share-link-row .MuiTextField-root{flex:1;min-width:260px}
+.share-link-row .MuiInputBase-input{font-size:calc(11px * var(--fs));color:#6a564a;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.share-link-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:8px}
+.share-link-meta .pref-note{margin:0}
+.ico.green{background:#e8f7ef;color:#408b70}
+@media(max-width:640px){
+.share-link-row .MuiTextField-root{min-width:100%}
+.share-link-meta{align-items:flex-start}
+}

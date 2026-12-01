@@ -121,6 +121,8 @@ export default function SettingsPage() {
   const [tokenLabel, setTokenLabel] = useState("");
   const [tokenDays, setTokenDays] = useState("365");
   const [tokenBusy, setTokenBusy] = useState(false);
+  const [homeworkShare, setHomeworkShare] = useState({ enabled: false, token: "", path: "", createdAt: null });
+  const [shareBusy, setShareBusy] = useState(false);
   const [accounts, setAccounts] = useState([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
   const [accountEdit, setAccountEdit] = useState(null);
@@ -203,6 +205,11 @@ export default function SettingsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAdmin, session && session.token, appConfig.mode]);
 
+  useEffect(() => {
+    if (isAdmin && session && appConfig.mode !== "local") loadHomeworkShare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, session && session.token, appConfig.mode]);
+
   useEffect(() => { setClassName(store.settings.className || ""); setExamDate(store.settings.examDate || ""); }, [store.settings.className, store.settings.examDate]);
   useEffect(() => { setSubjects(store.settings.homeSubjects || []); }, [store.settings.homeSubjects]);
 
@@ -269,6 +276,63 @@ export default function SettingsPage() {
       toast("登录令牌已复制", "📋");
     } catch (_) {
       window.prompt("复制登录令牌", token);
+    }
+  }
+
+  async function loadHomeworkShare() {
+    if (!isAdmin || !session || !session.class || appConfig.mode === "local") return;
+    try {
+      const data = await apiRequest("/classes/" + session.class.id + "/homework-share", { token: session.token });
+      setHomeworkShare(data || { enabled: false, token: "", path: "" });
+    } catch (e2) {
+      toast("作业直连状态加载失败：" + (e2.message || e2), "⚠️");
+    }
+  }
+
+  async function generateHomeworkShare() {
+    if (!isAdmin || !session || !session.class) return;
+    if (homeworkShare.enabled && !window.confirm("重新生成后，原来的作业直连会立即失效，确定继续吗？")) return;
+    setShareBusy(true);
+    try {
+      const data = await apiRequest("/classes/" + session.class.id + "/homework-share", { method: "POST", token: session.token });
+      setHomeworkShare(data || {});
+      toast("作业直连已生成", "🔗");
+    } catch (e2) {
+      toast("生成作业直连失败：" + (e2.message || e2), "⚠️");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  async function revokeHomeworkShare() {
+    if (!isAdmin || !session || !session.class) return;
+    if (!window.confirm("关闭后，已经分享的链接会立即失效，确定关闭吗？")) return;
+    setShareBusy(true);
+    try {
+      await apiRequest("/classes/" + session.class.id + "/homework-share", { method: "DELETE", token: session.token });
+      setHomeworkShare({ enabled: false, token: "", path: "", createdAt: null });
+      toast("作业直连已关闭", "🔗");
+    } catch (e2) {
+      toast("关闭作业直连失败：" + (e2.message || e2), "⚠️");
+    } finally {
+      setShareBusy(false);
+    }
+  }
+
+  function shareUrl() {
+    if (!homeworkShare || !homeworkShare.enabled) return "";
+    const path = homeworkShare.path || (homeworkShare.token ? "/#/hw/" + homeworkShare.token : "");
+    return path ? window.location.origin + path : "";
+  }
+
+  async function copyHomeworkShare() {
+    const url = shareUrl();
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("作业直连已复制", "📋");
+    } catch (_) {
+      window.prompt("复制作业直连", url);
     }
   }
 
@@ -517,6 +581,36 @@ export default function SettingsPage() {
               </Box>
             )) : <Box className="mini-empty">还没有有效登录令牌</Box>}
           </Box>
+        </Paper>
+      ) : null}
+
+      {isAdmin && appConfig.mode !== "local" ? (
+        <Paper className="card" elevation={0} sx={{ mt: 2 }}>
+          <Box className="card-hd"><Box className="ico green">🔗</Box><Typography component="h2">作业列表直连</Typography><Box className="spacer" /><Typography className="sub">{homeworkShare.enabled ? "已开启" : "未开启"}</Typography></Box>
+          <Typography className="sync-desc">生成一个只读链接，家长或同学打开后可以直接查看本班近三日作业，但无法查看课表、请假、提醒、账号等其他内容。任何拿到链接的人都可以访问，请只分享给需要的人。</Typography>
+          {homeworkShare.enabled ? (
+            <>
+              <Box className="share-link-row">
+                <TextField size="small" value={shareUrl()} InputProps={{ readOnly: true }} fullWidth />
+                <Button className="btn ghost tiny" onClick={copyHomeworkShare} sx={{ whiteSpace: "nowrap" }}>复制链接</Button>
+                <Button className="btn ghost tiny" onClick={() => window.open(shareUrl(), "_blank", "noopener,noreferrer")} sx={{ whiteSpace: "nowrap" }}>打开预览</Button>
+              </Box>
+              <Box className="share-link-meta">
+                <Typography className="pref-note">
+                  创建于 {homeworkShare.createdAt ? new Date(homeworkShare.createdAt).toLocaleString("zh-CN", { hour12: false }) : "刚刚"} · 重新生成会使旧链接失效
+                </Typography>
+                <Box className="token-actions">
+                  <Button size="small" variant="outlined" onClick={generateHomeworkShare} disabled={shareBusy}>{shareBusy ? "生成中…" : "重新生成"}</Button>
+                  <Button size="small" variant="outlined" color="error" onClick={revokeHomeworkShare} disabled={shareBusy}>关闭直连</Button>
+                </Box>
+              </Box>
+            </>
+          ) : (
+            <Button className="btn" onClick={generateHomeworkShare} disabled={shareBusy} sx={{ mt: 1 }}>
+              {shareBusy ? "生成中…" : "生成作业直连"}
+            </Button>
+          )}
+          <Typography className="pref-note" sx={{ mt: 1 }}>直连只读取作业数据，不会暴露班级账号、学生档案或其他页面。关闭后链接立即失效。</Typography>
         </Paper>
       ) : null}
 

@@ -5,6 +5,7 @@ import { useApp } from "./state/AppContext.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import AppShell from "./components/AppShell.jsx";
 import SuperPage from "./pages/SuperPage.jsx";
+import HomeworkSharePage from "./pages/HomeworkSharePage.jsx";
 
 export default function App() {
   const { ready, session, configReady, appConfig } = useApp();
@@ -19,6 +20,13 @@ export default function App() {
         </Box>
       </Box>
     );
+  }
+
+  const shareMatch = location.pathname.match(/^\/hw\/([^/]+)\/?$/);
+  if (shareMatch) {
+    let shareToken = shareMatch[1];
+    try { shareToken = decodeURIComponent(shareToken); } catch (_) { /* keep raw token */ }
+    return <HomeworkSharePage token={shareToken} />;
   }
 
   if (location.pathname === "/super") {

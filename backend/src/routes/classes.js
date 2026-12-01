@@ -287,6 +287,71 @@ router.put(
   })
 );
 
+function homeworkShareDto(row, token) {
+  return {
+    enabled: !!token,
+    token: token || "",
+    path: token ? "/#/hw/" + token : "",
+    createdAt: row && row.homework_share_created_at ? row.homework_share_created_at : null
+  };
+}
+
+router.get(
+  "/:classId/homework-share",
+  authenticate,
+  requireClassAdmin,
+  asyncHandler(async (req, res) => {
+    const rows = await query(
+      "SELECT homework_share_token, homework_share_created_at FROM classes WHERE id = ? LIMIT 1",
+      [req.params.classId]
+    );
+    if (!rows.length) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+    res.json(homeworkShareDto(rows[0], rows[0].homework_share_token));
+  })
+);
+
+router.post(
+  "/:classId/homework-share",
+  authenticate,
+  requireClassAdmin,
+  asyncHandler(async (req, res) => {
+    let token = "";
+    for (let attempt = 0; attempt < 5 && !token; attempt += 1) {
+      const candidate = crypto.randomBytes(32).toString("base64url");
+      try {
+        const result = await query(
+          "UPDATE classes SET homework_share_token = ?, homework_share_created_at = NOW() WHERE id = ?",
+          [candidate, req.params.classId]
+        );
+        if (!result.affectedRows) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+        token = candidate;
+      } catch (error) {
+        if (!isDuplicateError(error)) throw error;
+      }
+    }
+    if (!token) return res.status(500).json({ error: "share_token_failed", message: "生成直连失败，请稍后重试" });
+    const rows = await query(
+      "SELECT homework_share_token, homework_share_created_at FROM classes WHERE id = ? LIMIT 1",
+      [req.params.classId]
+    );
+    res.status(201).json(homeworkShareDto(rows[0], token));
+  })
+);
+
+router.delete(
+  "/:classId/homework-share",
+  authenticate,
+  requireClassAdmin,
+  asyncHandler(async (req, res) => {
+    const result = await query(
+      "UPDATE classes SET homework_share_token = NULL, homework_share_created_at = NULL WHERE id = ?",
+      [req.params.classId]
+    );
+    if (!result.affectedRows) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+    res.status(204).end();
+  })
+);
+
 router.get(
   "/:classId/tokens",
   authenticate,

@@ -257,6 +257,29 @@ GET /api/public/classes/:classId/homeworks
 
 ---
 
+## 作业列表直连
+
+班级管理员可以在「设置 → 作业列表直连」生成只读分享链接。
+
+- 打开链接后直接查看该班近三日作业
+- 仅包含班级名称、日期、科目、作业标题、时长和截止日期
+- 不包含账号、学生档案、课表、请假、提醒、回声洞等其他内容
+- 链接使用随机令牌，任何拿到链接的人都可以访问
+- 支持复制、浏览器预览、重新生成和关闭
+- 重新生成会使旧链接立即失效；关闭后链接立即失效
+- 公开页面带有“仅展示作业内容”提示，并使用 `no-referrer`
+
+对应接口：
+
+```text
+GET  /api/classes/:classId/homework-share   # 管理员查看
+POST /api/classes/:classId/homework-share   # 生成/重新生成
+DELETE /api/classes/:classId/homework-share # 关闭
+GET  /api/public/homework-share/:token      # 公开只读数据
+```
+
+---
+
 ## 回声洞一言
 
 当班级回声洞没有任何句子时，页面会从 [Hitokoto · 一言](https://hitokoto.cn/) 随机获取一句文学、影视、哲学或诗词内容：
@@ -495,7 +518,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.18`：
+完整版本记录见应用内「开发」页；当前为 `v3.19`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。
