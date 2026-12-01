@@ -108,6 +108,10 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-01", ver:"v3.18", title:"开发页联系作者", items:[
+"开发页交流群下方新增联系作者邮箱。",
+"欢迎通过 blueberry_xia@qq.com 提出建议和反馈。"
+]},
 { date:"2026-12-01", ver:"v3.17", title:"采用 AGPL-3.0 开源许可证", items:[
 "项目整体改为 GNU Affero General Public License v3.0 only。",
 "新增根目录 LICENSE 完整协议文本和 NOTICE 版权/源码说明。",

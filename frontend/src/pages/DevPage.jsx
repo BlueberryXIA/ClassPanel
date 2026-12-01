@@ -74,6 +74,9 @@ export default function DevPage() {
         <Box className="card-hd"><Box className="ico purple">🛠️</Box><Typography component="h2">维护</Typography><Box className="spacer" /><Typography className="sub">更新日志 · 代码仓库</Typography></Box>
         <Box className="maint-notice apology"><b>致歉</b>因维护差错与服务器异常导致数据丢失，特此道歉</Box>
         <Box className="maint-notice recruit"><b>招募</b>现在招募有能力维护的人员，有意向者请加QQ群：1137173812</Box>
+        <Box className="maint-notice contact">
+          <b>联系作者</b>欢迎提出建议和反馈：<a href="mailto:blueberry_xia@qq.com">blueberry_xia@qq.com</a>
+        </Box>
         <Box className="maint-repo" sx={{ mt: 1 }}>
           <Box className="repo-meta"><b>GitHub 仓库</b><span>源码、更新日志与部署</span></Box>
           <Button className="repo-link" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</Button>

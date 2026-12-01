@@ -732,6 +732,9 @@ color:#6b5a52;word-break:break-all;
 .maint-notice+.maint-notice{margin-top:8px}
 .maint-notice.apology{background:#fff3f1;border-color:#f4cbc7;color:#a34f48}
 .maint-notice.recruit{background:#f2fbf7;border-color:#cdece1;color:#3f7d6b}
+.maint-notice.contact{background:#f5f1ff;border-color:#ddd0f2;color:#5f4a86}
+.maint-notice.contact a{color:#6a4bb0;font-weight:900;text-decoration:underline;word-break:break-all}
+.maint-notice.contact a:hover{color:#4d328d}
 .maint-notice b{font-weight:900;margin-right:4px}
 .repo-meta{flex:1;min-width:180px}
 .repo-meta b{display:block;font-size:calc(13px * var(--fs));color:#5d4a48}
