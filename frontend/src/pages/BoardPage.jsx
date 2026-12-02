@@ -8,6 +8,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
 import { compressHomeworkImage } from "../image.js";
+import html2canvas from "html2canvas";
 
 const CAL_WEEK = ["日","一","二","三","四","五","六"];
 import {
@@ -207,6 +208,8 @@ export default function BoardPage() {
   const editable = canEdit("homework") && isToday;
   const canRemind = canEdit("remind");
   const [addPanel, setAddPanel] = useState("");
+  const [shotBusy, setShotBusy] = useState(false);
+  const boardRef = useRef(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [rosterIds, setRosterIds] = useState([]);
 
@@ -272,15 +275,59 @@ export default function BoardPage() {
     );
   };
 
+  async function downloadOverview() {
+    if (shotBusy || !boardRef.current) return;
+    setShotBusy(true);
+    try {
+      const node = boardRef.current;
+      const rect = node.getBoundingClientRect();
+      const scale = Math.max(1, Math.min(2, 3600 / Math.max(1, rect.width)));
+      const canvas = await html2canvas(node, {
+        backgroundColor: "#fff8ef",
+        scale,
+        useCORS: true,
+        logging: false,
+        onclone: (doc) => {
+          doc.querySelectorAll(
+            ".hw-add-btn,.hw-del,.hw-tail,.hw-add-panel,.area-remind .MuiButton-root,.area-leave .MuiButton-root,.cal-nav,.cal-foot button,.page-hd .MuiButton-root,.board-tools,.hd-tip"
+          ).forEach((el) => { el.style.display = "none"; });
+          // 截图时去掉没有作业的空科目，避免总览图出现大片空白。
+          doc.querySelectorAll(".subj-group").forEach((group) => {
+            if (!group.querySelector(".hw-item") && !group.querySelector(".hw-add-panel")) group.style.display = "none";
+          });
+        }
+      });
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1));
+      if (!blob) throw new Error("图片编码失败");
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = ((store.settings && store.settings.className) || "班级") + "_总览_" + selected + ".png";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast("总览图已生成", "🖼️");
+    } catch (error) {
+      toast("生成总览图失败：" + (error.message || error), "⚠️");
+    } finally {
+      setShotBusy(false);
+    }
+  }
+
   return (
     <>
+      <Box className="overview-capture" ref={boardRef}>
       <Box className="page-hd">
         <Box className="ico blue" title="今日总览">📋</Box>
         <Box>
           <Typography component="h1">{isToday ? "今日总览" : "历史回看"}</Typography>
-          <Typography component="p">{dateLabel(selected)} {WEEK[parseDate(selected) ? parseDate(selected).getDay() : new Date().getDay()]} · {isToday ? "作业 / 请假 / 提醒一屏看全" : "正在查看这天的作业、请假与提醒"}</Typography>
+          <Typography component="p">{(store.settings && store.settings.className ? store.settings.className + " · " : "") + dateLabel(selected)} {WEEK[parseDate(selected) ? parseDate(selected).getDay() : new Date().getDay()]} · {isToday ? "作业 / 请假 / 提醒一屏看全" : "正在查看这天的作业、请假与提醒"}</Typography>
         </Box>
         <Box className="spacer" />
+        <Button className="btn ghost tiny overview-shot-btn" onClick={downloadOverview} disabled={shotBusy}>
+          {shotBusy ? "生成中…" : "🖼 生成总览图"}
+        </Button>
         <Button className="btn display-mode-btn" onClick={() => setBoardDisplay(!boardDisplay)}>🖥 显示模式</Button>
         {isToday ? (
           editable ? <Typography className="hd-tip">点作业文字直接改 · 点 ＋ 添加作业</Typography> : <Typography className="hd-tip">{isMember ? "普通账号 · 作业只读" : "只读模式 · 作业只读"}</Typography>
@@ -290,6 +337,7 @@ export default function BoardPage() {
       </Box>
       {boardDisplay ? (
         <Box className="board-tools">
+          <Button className="btn ghost tiny" onClick={downloadOverview} disabled={shotBusy}>{shotBusy ? "生成中…" : "🖼 总览图"}</Button>
           <Button className="btn ghost tiny" onClick={() => setBoardHwLayout(boardHwLayout === "cards" ? "list" : "cards")}>
             {boardHwLayout === "cards" ? "列表视图" : "卡片视图"}
           </Button>
@@ -367,6 +415,7 @@ export default function BoardPage() {
             </Box>
           ) : <Box className="mini-empty">{lv.total ? "全员到齐 ✅" : "应到名单为空"}</Box>}
         </Paper>
+      </Box>
       </Box>
 
       <Dialog open={rosterOpen} onClose={() => setRosterOpen(false)} maxWidth="sm" fullWidth>

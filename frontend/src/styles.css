@@ -1443,3 +1443,8 @@ body.board-display .hw-image-frame{border-color:#ead8ca;background:#fffdfa}
 .share-link-row .MuiTextField-root{min-width:100%}
 .share-link-meta{align-items:flex-start}
 }
+
+/* ============ 总览截图 ============ */
+.overview-capture{width:100%}
+.overview-shot-btn{color:#8a5b43!important;border-color:#ead5c5!important;background:#fffaf4!important}
+.overview-shot-btn:hover{background:#fff3e7!important;border-color:#e4b99f!important}
