@@ -171,21 +171,24 @@ export default function SuperPage() {
   async function loadAll(current = session) {
     if (!current) return;
     setLoading(true);
-    try {
-      const [ov, list, codeData] = await Promise.all([
-        apiRequest("/super/overview", { token: current.token }),
-        apiRequest("/super/classes", { token: current.token }),
-        apiRequest("/super/registration-codes", { token: current.token })
-      ]);
-      setStats(ov.stats || {});
-      setClasses(Array.isArray(list.classes) ? list.classes : []);
-      setCodes(Array.isArray(codeData.codes) ? codeData.codes : []);
-    } catch (e) {
-      if (e.status === 401) { saveSession(null); setChecking(false); }
-      else notify("加载失败：" + e.message);
-    } finally {
+    const results = await Promise.allSettled([
+      apiRequest("/super/overview", { token: current.token }),
+      apiRequest("/super/classes", { token: current.token }),
+      apiRequest("/super/registration-codes", { token: current.token })
+    ]);
+    const rejected = results.filter((item) => item.status === "rejected").map((item) => item.reason).filter(Boolean);
+    if (rejected.some((error) => error.status === 401)) {
+      saveSession(null);
+      setChecking(false);
       setLoading(false);
+      return;
     }
+    const [ovResult, listResult, codeResult] = results;
+    if (ovResult.status === "fulfilled") setStats(ovResult.value.stats || {});
+    if (listResult.status === "fulfilled") setClasses(Array.isArray(listResult.value.classes) ? listResult.value.classes : []);
+    if (codeResult.status === "fulfilled") setCodes(Array.isArray(codeResult.value.codes) ? codeResult.value.codes : []);
+    if (rejected.length) notify("部分数据加载失败：" + rejected[0].message);
+    setLoading(false);
   }
 
   const filtered = useMemo(() => {
