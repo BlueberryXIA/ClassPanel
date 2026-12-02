@@ -5,7 +5,7 @@ import { CHANGELOG, GITHUB_URL } from "../data/constants.js";
 
 export default function DevPage() {
   const {
-    store, session, isAdmin, server, apiBase, toast, exportData, importData, resetAll,
+    store, session, isAdmin, isMain, server, apiBase, toast, exportData, importData, resetAll, deleteClass,
     pullNow, pushNow, appConfig
   } = useApp();
   const fileRef = useRef(null);
@@ -21,6 +21,23 @@ export default function DevPage() {
       await importData(file);
     } catch (err) {
       toast("导入失败：文件格式不正确", "⚠️");
+    }
+  }
+
+  async function deleteCurrentClass() {
+    if (!isMain || !session || !session.class) return;
+    const className = session.class.name || (store.settings && store.settings.className) || "当前班级";
+    if (!window.confirm(`⚠️ 警告：即将删除班级「${className}」\n\n服务器上的班级数据、账号、令牌、作业、学生档案、请假、提醒、日志等全部内容都会被永久删除。\n\n此操作不可撤销！\n\n确定继续吗？`)) return;
+    const typed = window.prompt(`再次确认删除：请输入班级名称「${className}」以继续。\n\n删除后无法恢复。`, "");
+    if (typed === null) return;
+    if (typed.trim() !== className) {
+      toast("班级名称不匹配，已取消删除", "⚠️");
+      return;
+    }
+    try {
+      await deleteClass();
+    } catch (error) {
+      toast("删除班级失败：" + (error.message || error), "⚠️");
     }
   }
 
@@ -45,6 +62,7 @@ export default function DevPage() {
           <Button className="btn ghost tiny" onClick={exportData}>导出本班数据</Button>
           {isAdmin ? <Button className="btn ghost tiny" onClick={() => fileRef.current && fileRef.current.click()}>导入数据</Button> : null}
           {isAdmin ? <Button className="btn ghost tiny" onClick={() => { if (window.confirm("确定清空本班全部数据吗？建议先导出备份。")) resetAll(); }} sx={{ color: "#d9697a", borderColor: "#f6d6da" }}>清空全部</Button> : null}
+          {isMain && !isLocal ? <Button className="btn ghost tiny" onClick={deleteCurrentClass} sx={{ color: "#b23f3f", borderColor: "#f0c4c4", background: "#fff7f7" }}>删除班级</Button> : null}
           <input ref={fileRef} type="file" accept=".json" hidden onChange={onFile} />
         </Box>
         <Box className="sync-row" sx={{ mt: 1.5 }}>

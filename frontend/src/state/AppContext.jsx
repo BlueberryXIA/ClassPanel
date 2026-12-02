@@ -310,6 +310,28 @@ export function AppProvider({ children }) {
     toast("已退出登录", "👋");
   }, [pushNow, refreshConfig, stopPolling, toast]);
 
+  const deleteClass = useCallback(async () => {
+    const currentSession = sessionRef.current;
+    if (!currentSession || !currentSession.class) throw new Error("未登录");
+    if (!currentSession.isMain) throw new Error("只有班级主账号可以删除班级");
+    await apiRequest("/classes/" + currentSession.class.id, {
+      method: "DELETE",
+      token: currentSession.token
+    });
+    dirtyRef.current = false;
+    stopPolling();
+    saveStoredSession(null);
+    sessionRef.current = null;
+    setSession(null);
+    setTokens([]);
+    setReady(true);
+    try { localStorage.removeItem(CACHE_KEY); } catch (_) { /* ignore */ }
+    setServer({ revision: 0, lastSync: 0, error: "" });
+    revisionRef.current = 0;
+    toast("班级及全部数据已删除", "🗑️");
+    refreshConfig();
+  }, [stopPolling, refreshConfig, toast]);
+
   const restoreAuth = useCallback(async () => {
     const s = storedSession();
     if (!s || !s.token) { setReady(true); return; }
@@ -772,7 +794,7 @@ export function AppProvider({ children }) {
     addStudent, editStudent, delStudent,
     addTeacher, editTeacher, delTeacher,
     addSwap, delSwap, setExpected,
-    exportData, importData, resetAll,
+    exportData, importData, resetAll, deleteClass,
     refreshTokens, createToken, revokeToken, changePassword,
     setPref, toast, canEdit, guestPerm,
     pullNow, pushNow,
@@ -788,7 +810,7 @@ export function AppProvider({ children }) {
     addReminder, toggleReminder, delReminder, sendNotification, delNotification, addMessage, delMessage, addQuote, delQuote,
     nextQuote, favQuote, addLink, delLink, addIssue, delIssue, replyIssue, resolveIssue,
     addStudent, editStudent, delStudent, addTeacher, editTeacher, delTeacher, addSwap, delSwap,
-    setExpected, exportData, importData, resetAll, refreshTokens, createToken, revokeToken,
+    setExpected, exportData, importData, resetAll, deleteClass, refreshTokens, createToken, revokeToken,
     changePassword, setPref, toast, canEdit, guestPerm, pullNow, pushNow
   ]);
 

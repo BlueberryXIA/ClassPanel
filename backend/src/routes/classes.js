@@ -159,6 +159,20 @@ router.post(
   })
 );
 
+router.delete(
+  "/:classId",
+  authenticate,
+  requireClassAdmin,
+  asyncHandler(async (req, res) => {
+    if (!req.auth.isMain) {
+      return res.status(403).json({ error: "forbidden", message: "只有班级主账号可以删除班级" });
+    }
+    const result = await query("DELETE FROM classes WHERE id = ?", [req.params.classId]);
+    if (!result.affectedRows) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+    res.status(204).end();
+  })
+);
+
 router.get(
   "/:classId/state",
   authenticate,
