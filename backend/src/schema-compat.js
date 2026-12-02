@@ -9,6 +9,14 @@ const { pool } = require("./db");
 async function ensureRuntimeSchema() {
   const conn = await pool.getConnection();
   try {
+    await conn.query(`CREATE TABLE IF NOT EXISTS schools (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(100) NOT NULL,
+      created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uk_schools_name (name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci`);
+
     const [columns] = await conn.query(
       `SELECT COLUMN_NAME FROM information_schema.columns
         WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes'`,
@@ -27,6 +35,17 @@ async function ensureRuntimeSchema() {
     await addColumn("homework_share_token", "homework_share_token CHAR(43) NULL AFTER max_teachers");
     await addColumn("homework_share_created_at", "homework_share_created_at DATETIME NULL AFTER homework_share_token");
     await addColumn("permanent_storage", "permanent_storage TINYINT(1) NOT NULL DEFAULT 0 AFTER homework_share_created_at");
+    await addColumn("school_id", "school_id BIGINT UNSIGNED NULL AFTER status");
+
+    const [codeCols] = await conn.query(
+      `SELECT COLUMN_NAME FROM information_schema.columns
+        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND COLUMN_NAME = 'school_id'`,
+      [config.db.database]
+    );
+    if (!codeCols.length) {
+      await conn.query("ALTER TABLE registration_codes ADD COLUMN school_id BIGINT UNSIGNED NULL AFTER note");
+      console.log("[schema] 已补充 registration_codes.school_id");
+    }
 
     const [indexes] = await conn.query(
       `SELECT INDEX_NAME FROM information_schema.statistics
@@ -37,6 +56,26 @@ async function ensureRuntimeSchema() {
       await conn.query("ALTER TABLE classes ADD UNIQUE INDEX uk_classes_homework_share (homework_share_token)");
       console.log("[schema] 已补充作业直连索引");
     }
+    const [schoolIdx] = await conn.query(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'idx_classes_school'",
+      [config.db.database]
+    );
+    if (!schoolIdx.length) await conn.query("ALTER TABLE classes ADD INDEX idx_classes_school (school_id)");
+    const [codeSchoolIdx] = await conn.query(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND INDEX_NAME = 'idx_registration_codes_school'",
+      [config.db.database]
+    );
+    if (!codeSchoolIdx.length) await conn.query("ALTER TABLE registration_codes ADD INDEX idx_registration_codes_school (school_id)");
+    const [classFk] = await conn.query(
+      "SELECT CONSTRAINT_NAME FROM information_schema.table_constraints WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND CONSTRAINT_NAME = 'fk_classes_school'",
+      [config.db.database]
+    );
+    if (!classFk.length) await conn.query("ALTER TABLE classes ADD CONSTRAINT fk_classes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL");
+    const [codeFk] = await conn.query(
+      "SELECT CONSTRAINT_NAME FROM information_schema.table_constraints WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND CONSTRAINT_NAME = 'fk_registration_codes_school'",
+      [config.db.database]
+    );
+    if (!codeFk.length) await conn.query("ALTER TABLE registration_codes ADD CONSTRAINT fk_registration_codes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL");
   } finally {
     conn.release();
   }

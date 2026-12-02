@@ -13,10 +13,19 @@ CREATE TABLE IF NOT EXISTS super_admins (
   UNIQUE KEY uk_super_admins_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+CREATE TABLE IF NOT EXISTS schools (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  name VARCHAR(100) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_schools_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 CREATE TABLE IF NOT EXISTS classes (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   name VARCHAR(10) NOT NULL,
   status ENUM('active', 'disabled') NOT NULL DEFAULT 'active',
+  school_id BIGINT UNSIGNED NULL,
   max_students INT UNSIGNED NOT NULL DEFAULT 60,
   max_teachers INT UNSIGNED NOT NULL DEFAULT 15,
   homework_share_token CHAR(43) NULL,
@@ -26,7 +35,9 @@ CREATE TABLE IF NOT EXISTS classes (
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_classes_name (name),
-  UNIQUE KEY uk_classes_homework_share (homework_share_token)
+  UNIQUE KEY uk_classes_homework_share (homework_share_token),
+  KEY idx_classes_school (school_id),
+  CONSTRAINT fk_classes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE IF NOT EXISTS class_admins (
@@ -90,6 +101,7 @@ CREATE TABLE IF NOT EXISTS registration_codes (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   code CHAR(16) NOT NULL,
   note VARCHAR(100) NOT NULL DEFAULT '',
+  school_id BIGINT UNSIGNED NULL,
   max_uses INT UNSIGNED NOT NULL DEFAULT 1,
   used_count INT UNSIGNED NOT NULL DEFAULT 0,
   expires_at DATETIME NULL,
@@ -100,5 +112,7 @@ CREATE TABLE IF NOT EXISTS registration_codes (
   PRIMARY KEY (id),
   UNIQUE KEY uk_registration_codes_code (code),
   KEY idx_registration_codes_status (revoked, expires_at),
+  KEY idx_registration_codes_school (school_id),
+  CONSTRAINT fk_registration_codes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL,
   CONSTRAINT fk_registration_codes_super FOREIGN KEY (created_by) REFERENCES super_admins (id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

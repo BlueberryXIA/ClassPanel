@@ -95,6 +95,58 @@ async function migratePermanentStorage(conn) {
   }
 }
 
+async function migrateSchools(conn) {
+  // schema.sql 会先创建 schools 表，这里为旧库补充关联字段、索引和外键。
+  const [classCols] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND COLUMN_NAME = 'school_id'`,
+    [config.db.database]
+  );
+  if (!classCols.length) {
+    await conn.query("ALTER TABLE classes ADD COLUMN school_id BIGINT UNSIGNED NULL AFTER status");
+    console.log("[db:init] 已增加 classes.school_id");
+  }
+  const [codeCols] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND COLUMN_NAME = 'school_id'`,
+    [config.db.database]
+  );
+  if (!codeCols.length) {
+    await conn.query("ALTER TABLE registration_codes ADD COLUMN school_id BIGINT UNSIGNED NULL AFTER note");
+    console.log("[db:init] 已增加 registration_codes.school_id");
+  }
+
+  const [classIdx] = await conn.query(
+    "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'idx_classes_school'",
+    [config.db.database]
+  );
+  if (!classIdx.length) {
+    await conn.query("ALTER TABLE classes ADD INDEX idx_classes_school (school_id)");
+  }
+  const [codeIdx] = await conn.query(
+    "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND INDEX_NAME = 'idx_registration_codes_school'",
+    [config.db.database]
+  );
+  if (!codeIdx.length) {
+    await conn.query("ALTER TABLE registration_codes ADD INDEX idx_registration_codes_school (school_id)");
+  }
+
+  const [classFk] = await conn.query(
+    "SELECT CONSTRAINT_NAME FROM information_schema.table_constraints WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND CONSTRAINT_NAME = 'fk_classes_school'",
+    [config.db.database]
+  );
+  if (!classFk.length) {
+    await conn.query("ALTER TABLE classes ADD CONSTRAINT fk_classes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL");
+  }
+  const [codeFk] = await conn.query(
+    "SELECT CONSTRAINT_NAME FROM information_schema.table_constraints WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'registration_codes' AND CONSTRAINT_NAME = 'fk_registration_codes_school'",
+    [config.db.database]
+  );
+  if (!codeFk.length) {
+    await conn.query("ALTER TABLE registration_codes ADD CONSTRAINT fk_registration_codes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL");
+  }
+}
+
 async function main() {
   const schemaPath = path.join(__dirname, "..", "sql", "schema.sql");
   const schema = fs.readFileSync(schemaPath, "utf8");
@@ -117,6 +169,7 @@ async function main() {
     await migrateClassLimits(conn);
     await migrateHomeworkShare(conn);
     await migratePermanentStorage(conn);
+    await migrateSchools(conn);
     console.log(`[db:init] schema 已应用到 ${config.db.host}:${config.db.port}/${config.db.database}`);
   } finally {
     await conn.end();

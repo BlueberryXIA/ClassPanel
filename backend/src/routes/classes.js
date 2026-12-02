@@ -70,8 +70,11 @@ router.post(
     try {
       result = await withTransaction(async (conn) => {
         const [codeRows] = await conn.execute(
-          `SELECT id, code, max_uses, used_count, expires_at, revoked
-             FROM registration_codes WHERE code = ? FOR UPDATE`,
+          `SELECT rc.id, rc.code, rc.max_uses, rc.used_count, rc.expires_at, rc.revoked,
+                  rc.school_id, sc.name AS school_name
+             FROM registration_codes rc
+             LEFT JOIN schools sc ON sc.id = rc.school_id
+            WHERE rc.code = ? FOR UPDATE`,
           [code]
         );
         const codeRow = codeRows[0];
@@ -96,8 +99,8 @@ router.post(
           throw error;
         }
         const [classResult] = await conn.execute(
-          "INSERT INTO classes (name, status) VALUES (?, 'active')",
-          [className]
+          "INSERT INTO classes (name, status, school_id) VALUES (?, 'active', ?)",
+          [className, codeRow.school_id || null]
         );
         const classId = classResult.insertId;
         const [adminResult] = await conn.execute(
@@ -114,7 +117,7 @@ router.post(
           [codeRow.id]
         );
         return {
-          classRow: { id: classId, name: className, status: "active" },
+          classRow: { id: classId, name: className, status: "active", school_id: codeRow.school_id || null, school_name: codeRow.school_name || "" },
           adminRow: {
             id: adminResult.insertId,
             username: adminUsername,

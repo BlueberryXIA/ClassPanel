@@ -11,6 +11,7 @@ import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { apiRequest } from "../api.js";
 import { AgreementGate, UserAgreementDialog } from "../components/UserAgreement.jsx";
+import SchoolTag from "../components/SchoolTag.jsx";
 
 const SUPER_KEY = "classpanel_super_session_v2";
 
@@ -88,7 +89,10 @@ export default function SuperPage() {
   const [stats, setStats] = useState({});
   const [classes, setClasses] = useState([]);
   const [codes, setCodes] = useState([]);
-  const [codeForm, setCodeForm] = useState({ note: "", maxUses: 1, expiresInDays: 7 });
+  const [schools, setSchools] = useState([]);
+  const [schoolName, setSchoolName] = useState("");
+  const [schoolBusy, setSchoolBusy] = useState(false);
+  const [codeForm, setCodeForm] = useState({ note: "", maxUses: 1, expiresInDays: 7, schoolId: "" });
   const [codesLoading, setCodesLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
@@ -116,8 +120,26 @@ export default function SuperPage() {
     } catch (e) { notify("复制失败，请手动选择注册码"); }
   }
 
+  async function createSchool() {
+    if (!session) return;
+    const name = schoolName.trim();
+    if (!name) { notify("请填写学校名称"); return; }
+    setSchoolBusy(true);
+    try {
+      await apiRequest("/super/schools", { method: "POST", token: session.token, body: { name } });
+      setSchoolName("");
+      await loadAll();
+      notify("学校已创建");
+    } catch (e) {
+      notify("创建学校失败：" + e.message);
+    } finally {
+      setSchoolBusy(false);
+    }
+  }
+
   async function createCode() {
     if (!session) return;
+    if (!codeForm.schoolId) { notify("请先选择学校，再创建注册码"); return; }
     setCodesLoading(true);
     try {
       const data = await apiRequest("/super/registration-codes", {
@@ -126,7 +148,8 @@ export default function SuperPage() {
         body: {
           note: codeForm.note.trim(),
           maxUses: Number(codeForm.maxUses),
-          expiresInDays: Number(codeForm.expiresInDays) === 0 ? null : Number(codeForm.expiresInDays)
+          expiresInDays: Number(codeForm.expiresInDays) === 0 ? null : Number(codeForm.expiresInDays),
+          schoolId: Number(codeForm.schoolId)
         }
       });
       setCodeForm((prev) => ({ ...prev, note: "" }));
@@ -174,7 +197,8 @@ export default function SuperPage() {
     const results = await Promise.allSettled([
       apiRequest("/super/overview", { token: current.token }),
       apiRequest("/super/classes", { token: current.token }),
-      apiRequest("/super/registration-codes", { token: current.token })
+      apiRequest("/super/registration-codes", { token: current.token }),
+      apiRequest("/super/schools", { token: current.token })
     ]);
     const rejected = results.filter((item) => item.status === "rejected").map((item) => item.reason).filter(Boolean);
     if (rejected.some((error) => error.status === 401)) {
@@ -183,10 +207,11 @@ export default function SuperPage() {
       setLoading(false);
       return;
     }
-    const [ovResult, listResult, codeResult] = results;
+    const [ovResult, listResult, codeResult, schoolResult] = results;
     if (ovResult.status === "fulfilled") setStats(ovResult.value.stats || {});
     if (listResult.status === "fulfilled") setClasses(Array.isArray(listResult.value.classes) ? listResult.value.classes : []);
     if (codeResult.status === "fulfilled") setCodes(Array.isArray(codeResult.value.codes) ? codeResult.value.codes : []);
+    if (schoolResult.status === "fulfilled") setSchools(Array.isArray(schoolResult.value.schools) ? schoolResult.value.schools : []);
     if (rejected.length) notify("部分数据加载失败：" + rejected[0].message);
     setLoading(false);
   }
@@ -320,6 +345,22 @@ export default function SuperPage() {
       </Box>
 
       <Paper elevation={0} sx={{ mb: 2, p: 2, border: "1px solid #f0e2d6", borderRadius: 3, background: "rgba(255,253,248,.96)" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 0.5 }}>
+          <Typography sx={{ fontSize: 16, fontWeight: 900 }}>学校</Typography>
+          <Typography sx={{ fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>先创建学校；创建注册码时必须选择学校，注册班级会自动绑定</Typography>
+          <Box sx={{ flex: 1 }} />
+          <Chip size="small" label={schools.length + " 所学校"} />
+        </Box>
+        <Box className="school-create">
+          <TextField size="small" placeholder="学校名称，例如：某某中学" value={schoolName} onChange={(e) => setSchoolName(e.target.value)} sx={{ minWidth: 240 }} onKeyDown={(e) => { if (e.key === "Enter") createSchool(); }} />
+          <Button variant="contained" onClick={createSchool} disabled={schoolBusy}>{schoolBusy ? "创建中…" : "创建学校"}</Button>
+        </Box>
+        <Box className="super-school-list">
+          {schools.length ? schools.map((school) => <span className="school-pill" key={school.id}>{school.name}</span>) : <Typography sx={{ fontSize: 12, color: "#9b877a" }}>还没有学校，请先创建学校。</Typography>}
+        </Box>
+      </Paper>
+
+      <Paper elevation={0} sx={{ mb: 2, p: 2, border: "1px solid #f0e2d6", borderRadius: 3, background: "rgba(255,253,248,.96)" }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 1.2 }}>
           <Typography sx={{ fontSize: 16, fontWeight: 900 }}>注册码</Typography>
           <Typography sx={{ fontSize: 11.5, color: "#75666d", fontWeight: 600 }}>创建后发给需要注册班级的老师；可限制次数和有效期</Typography>
@@ -327,6 +368,10 @@ export default function SuperPage() {
           <Chip size="small" label={"可用 " + (stats.registration_codes_active || 0) + " 个"} />
         </Box>
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", mb: 1.5 }}>
+          <Select size="small" displayEmpty value={codeForm.schoolId} onChange={(e) => setCodeForm({ ...codeForm, schoolId: e.target.value })} sx={{ width: 190 }} inputProps={{ "aria-label": "选择学校" }}>
+            <MenuItem value="">选择学校</MenuItem>
+            {schools.map((school) => <MenuItem key={school.id} value={String(school.id)}>{school.name}</MenuItem>)}
+          </Select>
           <TextField size="small" placeholder="备注（选填），例如：高三班主任" value={codeForm.note} onChange={(e) => setCodeForm({ ...codeForm, note: e.target.value })} sx={{ flex: 1, minWidth: 200 }} />
           <Select size="small" value={codeForm.maxUses} onChange={(e) => setCodeForm({ ...codeForm, maxUses: e.target.value })} sx={{ width: 140 }}>
             <MenuItem value={1}>1 次</MenuItem>
@@ -342,12 +387,13 @@ export default function SuperPage() {
             <MenuItem value={90}>90 天</MenuItem>
             <MenuItem value={0}>永久有效</MenuItem>
           </Select>
-          <Button variant="contained" onClick={createCode} disabled={codesLoading}>{codesLoading ? "创建中…" : "创建注册码"}</Button>
+          <Button variant="contained" onClick={createCode} disabled={codesLoading || !schools.length}>{codesLoading ? "创建中…" : "创建注册码"}</Button>
         </Box>
         <Stack spacing={0.75} sx={{ maxHeight: 260, overflow: "auto", pr: 0.5 }}>
           {codes.length ? codes.map((c) => (
             <Box key={c.id} sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", p: 1, border: "1px dashed #f0e2d6", borderRadius: 2 }}>
               <Typography sx={{ fontFamily: "ui-monospace,Menlo,monospace", fontWeight: 900, letterSpacing: 1, color: c.status === "active" ? "#5a4038" : "#75666d" }}>{c.code}</Typography>
+              {c.school ? <Chip size="small" label={c.school.name} sx={{ background: "#eef8f2", color: "#4e826f", fontWeight: 800 }} /> : <Chip size="small" label="未绑定学校" color="warning" />}
               <Chip size="small" label={codeStatusText(c)} color={c.status === "active" ? "success" : c.status === "expired" ? "warning" : "default"} />
               <Typography sx={{ fontSize: 11.5, color: "#75666d" }}>已用 {c.usedCount} / {c.maxUses === 0 ? "不限" : c.maxUses}</Typography>
               <Typography sx={{ fontSize: 11.5, color: "#75666d" }}>{c.permanent ? "永久" : "至 " + fmt(c.expiresAt)}</Typography>
@@ -377,7 +423,7 @@ export default function SuperPage() {
               {filtered.map((c) => (
                 <TableRow key={c.id} hover>
                   <TableCell>
-                    <Typography sx={{ fontWeight: 800, fontSize: 13.5 }}>{c.name}</Typography>
+                    <Typography sx={{ fontWeight: 800, fontSize: 13.5 }}>{c.name}<SchoolTag schoolName={c.school_name} /></Typography>
                     <Typography sx={{ color: "#75666d", fontSize: 11, fontWeight: 600 }}>#{c.id} · 学生 {c.students_count || 0}/{c.max_students == null ? 60 : c.max_students} · 教师 {c.teachers_count || 0}/{c.max_teachers == null ? 15 : c.max_teachers} · {c.permanent_storage ? "永久保存" : "保留 30 天"}</Typography>
                   </TableCell>
                   <TableCell><Typography sx={{ fontSize: 12.5 }}>{c.admin_username || "—"}</Typography><Typography sx={{ color: "#75666d", fontSize: 11 }}>{c.admin_display_name || ""}</Typography></TableCell>
@@ -406,7 +452,7 @@ export default function SuperPage() {
         {d ? (
           <>
             <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <Box><Typography sx={{ fontSize: 18, fontWeight: 900 }}>{d["class"].name}</Typography><Typography sx={{ fontSize: 12, color: "#75666d" }}>班级编号 #{d["class"].id} · {d["class"].status === "active" ? "正常运行" : "已停用"}</Typography></Box>
+              <Box><Typography sx={{ fontSize: 18, fontWeight: 900 }}>{d["class"].name}<SchoolTag schoolName={d["class"].schoolName} /></Typography><Typography sx={{ fontSize: 12, color: "#75666d" }}>班级编号 #{d["class"].id} · {d["class"].status === "active" ? "正常运行" : "已停用"}</Typography></Box>
               <Box sx={{ flex: 1 }} />
               <IconButton onClick={() => setDetail(null)}><CloseRoundedIcon /></IconButton>
             </DialogTitle>

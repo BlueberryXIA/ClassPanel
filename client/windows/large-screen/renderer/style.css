@@ -186,3 +186,6 @@ button{cursor:pointer}
 .agreement-content p{margin:0 0 8px}
 .agreement-note{color:#9a8579;font-size:calc(10.5px * var(--fs))!important;margin-top:14px!important}
 .agreement-dialog>.primary{width:100%;margin-top:15px}
+
+/* ============ 学校标签 ============ */
+.display-header .school-tag{margin-left:10px;font-size:.42em;color:#a08a7e;font-weight:700;letter-spacing:.2px;vertical-align:middle;white-space:nowrap}

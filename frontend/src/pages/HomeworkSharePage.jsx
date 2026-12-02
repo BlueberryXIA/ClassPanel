@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Box, Button, CircularProgress, Paper, Typography } from "@mui/material";
 import { useParams } from "react-router-dom";
 import { apiRequest } from "../api.js";
+import SchoolTag from "../components/SchoolTag.jsx";
 
 function dayLabel(date) {
   const d = new Date(String(date) + "T00:00:00");
@@ -87,7 +88,7 @@ export default function HomeworkSharePage({ token: tokenProp }) {
           <>
             <Box className="hw-share-head">
               <Box className="hw-share-kicker">近三日作业 · Last 3 days</Box>
-              <Typography component="h1">{data.class.name}</Typography>
+              <Typography component="h1">{data.class.name}<SchoolTag schoolName={data.class.schoolName} /></Typography>
               <Typography className="hw-share-range">{rangeText}</Typography>
             </Box>
 

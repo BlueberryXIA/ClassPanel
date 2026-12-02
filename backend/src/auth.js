@@ -29,9 +29,11 @@ async function authenticate(req, res, next) {
   try {
     if (payload.role === "class_admin") {
       const rows = await query(
-        `SELECT ca.id, ca.username, ca.display_name, ca.is_main, c.id AS class_id, c.name AS class_name, c.status
+        `SELECT ca.id, ca.username, ca.display_name, ca.is_main, c.id AS class_id, c.name AS class_name,
+                c.school_id, sc.name AS school_name, c.status
            FROM class_admins ca
            JOIN classes c ON c.id = ca.class_id
+           LEFT JOIN schools sc ON sc.id = c.school_id
           WHERE ca.id = ? AND ca.class_id = ? LIMIT 1`,
         [payload.sub, payload.classId]
       );
@@ -45,6 +47,8 @@ async function authenticate(req, res, next) {
         displayName: row.display_name,
         classId: row.class_id,
         className: row.class_name,
+        schoolId: row.school_id || null,
+        schoolName: row.school_name || "",
         isMain: !!row.is_main
       };
       return next();
@@ -52,9 +56,11 @@ async function authenticate(req, res, next) {
 
     if (payload.role === "class_member") {
       const rows = await query(
-        `SELECT cm.id, cm.username, cm.display_name, c.id AS class_id, c.name AS class_name, c.status
+        `SELECT cm.id, cm.username, cm.display_name, c.id AS class_id, c.name AS class_name,
+                c.school_id, sc.name AS school_name, c.status
            FROM class_members cm
            JOIN classes c ON c.id = cm.class_id
+           LEFT JOIN schools sc ON sc.id = c.school_id
           WHERE cm.id = ? AND cm.class_id = ? LIMIT 1`,
         [payload.sub, payload.classId]
       );
@@ -68,6 +74,8 @@ async function authenticate(req, res, next) {
         displayName: row.display_name,
         classId: row.class_id,
         className: row.class_name,
+        schoolId: row.school_id || null,
+        schoolName: row.school_name || "",
         isMain: false
       };
       return next();
@@ -76,9 +84,10 @@ async function authenticate(req, res, next) {
     if (payload.role === "guest" || payload.role === "class_display") {
       const rows = await query(
         `SELECT t.id AS token_id, t.class_id, t.expires_at, t.revoked,
-                c.name AS class_name, c.status
+                c.name AS class_name, c.school_id, sc.name AS school_name, c.status
            FROM access_tokens t
            JOIN classes c ON c.id = t.class_id
+           LEFT JOIN schools sc ON sc.id = c.school_id
           WHERE t.id = ? AND t.class_id = ? LIMIT 1`,
         [payload.sub, payload.classId]
       );
@@ -94,6 +103,8 @@ async function authenticate(req, res, next) {
         tokenId: row.token_id,
         classId: row.class_id,
         className: row.class_name,
+        schoolId: row.school_id || null,
+        schoolName: row.school_name || "",
         expiresAt: row.expires_at
       };
       // 记录最后使用时间；失败不影响请求

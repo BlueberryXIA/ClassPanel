@@ -4,6 +4,7 @@ import { Avatar, Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
 import { hitokotoAttribution, useHitokoto } from "../hitokoto.js";
+import SchoolTag from "../components/SchoolTag.jsx";
 import {
   beijingDate, birthdayDisplayName, birthdaySorted, birthdayText, currentQuote,
   dateLabel, fmtSyncTime, leaveStat, pad, remindActive, subjectOnHome, todayStr
@@ -127,7 +128,7 @@ export default function HomePage() {
       <Box className="home-main">
         <Paper className="hero" elevation={0}>
           <Box className="hero-in">
-            <Typography className="hero-greet">{greet}，{className}</Typography>
+            <Typography className="hero-greet">{greet}，{className}<SchoolTag schoolName={session && session.class ? session.class.schoolName : ""} /></Typography>
             <Typography className={"hero-quote" + (hasQuote || quoteIsFallback ? "" : " empty")}>
               {hasQuote ? quote.q.t : quoteIsFallback ? fallbackQuote : "回声洞还没有句子，去工具箱写一句吧。"}
             </Typography>

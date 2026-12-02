@@ -56,6 +56,36 @@ function publicHomework(homework) {
 function createPublicRouter({ localMode = false } = {}) {
   const router = express.Router();
 
+  router.get("/registration-codes/:code", publicLimiter, asyncHandler(async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const code = String(req.params.code || "").trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,32}$/.test(code)) {
+      return res.json({ valid: false, school: null, message: "注册码格式不正确" });
+    }
+    const { query } = require("../db");
+    const rows = await query(
+      `SELECT rc.id, rc.revoked, rc.expires_at, rc.max_uses, rc.used_count, rc.school_id,
+              sc.name AS school_name
+         FROM registration_codes rc
+         LEFT JOIN schools sc ON sc.id = rc.school_id
+        WHERE rc.code = ? LIMIT 1`,
+      [code]
+    );
+    if (!rows.length) return res.json({ valid: false, school: null, message: "注册码无效" });
+    const row = rows[0];
+    if (row.revoked) return res.json({ valid: false, school: null, message: "注册码已被撤销" });
+    if (row.expires_at && new Date(row.expires_at).getTime() <= Date.now()) {
+      return res.json({ valid: false, school: null, message: "注册码已过期" });
+    }
+    if (Number(row.max_uses) > 0 && Number(row.used_count) >= Number(row.max_uses)) {
+      return res.json({ valid: false, school: null, message: "注册码次数已用完" });
+    }
+    res.json({
+      valid: true,
+      school: row.school_id ? { id: Number(row.school_id), name: row.school_name || "" } : null
+    });
+  }));
+
   router.get("/classes", publicLimiter, asyncHandler(async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (localMode) {
@@ -70,9 +100,13 @@ function createPublicRouter({ localMode = false } = {}) {
 
     const { query } = require("../db");
     const rows = await query(
-      "SELECT id, name FROM classes WHERE status = 'active' ORDER BY name ASC, id ASC LIMIT 200"
+      `SELECT c.id, c.name, sc.name AS school_name
+         FROM classes c
+         LEFT JOIN schools sc ON sc.id = c.school_id
+        WHERE c.status = 'active'
+        ORDER BY c.name ASC, c.id ASC LIMIT 200`
     );
-    res.json({ classes: rows.map((row) => ({ id: Number(row.id), name: row.name })) });
+    res.json({ classes: rows.map((row) => ({ id: Number(row.id), name: row.name, schoolName: row.school_name || "" })) });
   }));
 
   router.get("/homework-share/:token", publicLimiter, asyncHandler(async (req, res) => {
@@ -84,8 +118,10 @@ function createPublicRouter({ localMode = false } = {}) {
 
     const { query } = require("../db");
     const rows = await query(
-      `SELECT c.name, c.status, c.homework_share_created_at, s.payload
+      `SELECT c.name, c.status, c.homework_share_created_at,
+              sc.name AS school_name, s.payload
          FROM classes c
+         LEFT JOIN schools sc ON sc.id = c.school_id
          LEFT JOIN class_states s ON s.class_id = c.id
         WHERE c.homework_share_token = ? LIMIT 1`,
       [token]
@@ -103,7 +139,7 @@ function createPublicRouter({ localMode = false } = {}) {
       .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.created || 0) - (a.created || 0));
 
     res.json({
-      class: { name: rows[0].name },
+      class: { name: rows[0].name, schoolName: rows[0].school_name || "" },
       range,
       homeworks,
       sharedAt: rows[0].homework_share_created_at
@@ -132,8 +168,9 @@ function createPublicRouter({ localMode = false } = {}) {
     } else {
       const { query } = require("../db");
       const rows = await query(
-        `SELECT c.id, c.name, c.status, s.payload
+        `SELECT c.id, c.name, c.status, sc.name AS school_name, s.payload
            FROM classes c
+           LEFT JOIN schools sc ON sc.id = c.school_id
            LEFT JOIN class_states s ON s.class_id = c.id
           WHERE c.id = ? LIMIT 1`,
         [classId]
@@ -156,7 +193,7 @@ function createPublicRouter({ localMode = false } = {}) {
       .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created || a.subject.localeCompare(b.subject, "zh-CN"));
 
     res.json({
-      class: { id: localMode ? 1 : Number(cls.id), name: cls.name },
+      class: { id: localMode ? 1 : Number(cls.id), name: cls.name, schoolName: cls.school_name || "" },
       range,
       homeworks
     });

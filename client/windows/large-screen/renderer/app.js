@@ -14,6 +14,7 @@ const state = {
   jwt: "",
   classId: null,
   className: "",
+  schoolName: "",
   payload: null,
   pollBusy: false,
   ws: null,
@@ -226,6 +227,7 @@ async function loginWithToken({ silent = false } = {}) {
     state.jwt = data.token;
     state.classId = data.class.id;
     state.className = data.class.name || "班级";
+    state.schoolName = data.class.schoolName || "";
     state.lastError = "";
     await desktop.saveConfig({ server, token });
     loadCachedState();
@@ -258,6 +260,7 @@ async function reauth() {
   if (!result.ok || !result.data || !result.data.token) throw new Error("令牌已失效，请重新登录");
   state.jwt = result.data.token;
   if (result.data.class && result.data.class.name) state.className = result.data.class.name;
+  if (result.data.class && typeof result.data.class.schoolName === "string") state.schoolName = result.data.class.schoolName;
 }
 
 async function refreshState(background = false) {
@@ -492,7 +495,8 @@ function renderHeader() {
   const payload = state.payload || {};
   const name = (payload.settings && payload.settings.className) || state.className || "班级";
   $("className").textContent = name;
-  document.title = name + " · 班级小窝大屏";
+  $("schoolName").textContent = state.schoolName || "";
+  document.title = name + (state.schoolName ? " · " + state.schoolName : "") + " · 班级小窝大屏";
   $("statusBar").textContent = state.lastSync
     ? "最近同步 " + new Date(state.lastSync).toLocaleTimeString("zh-CN", { hour12: false }) + (state.lastError ? " · " + state.lastError : "")
     : "正在读取班级数据…";
@@ -698,6 +702,7 @@ $("switchBtn").addEventListener("click", () => {
   $("agreeCheckbox").checked = false;
   state.jwt = "";
   state.payload = null;
+  state.schoolName = "";
   state.notificationsInitialized = false;
   if (desktop) desktop.clearTimetable();
   showLogin();

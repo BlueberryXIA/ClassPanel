@@ -113,10 +113,18 @@ const localStorageSetupSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("supabase"), supabase: supabaseConnectionSchema })
 ]);
 
+const schoolCreateSchema = z.object({
+  name: z.string({ required_error: "请填写学校名称" }).trim().min(1, "请填写学校名称").max(100, "学校名称最多 100 个字符")
+});
+
 const registrationCodeCreateSchema = z.object({
   note: z.string().trim().max(100, "备注最多 100 个字符").optional().default(""),
   maxUses: z.union([z.number(), z.string()]).optional().default(1),
-  expiresInDays: z.union([z.number(), z.string(), z.null()]).optional()
+  expiresInDays: z.union([z.number(), z.string(), z.null()]).optional(),
+  schoolId: z.preprocess(
+    (value) => (value === "" || value === null || value === undefined ? undefined : Number(value)),
+    z.number({ required_error: "请选择学校", invalid_type_error: "请选择学校" }).int().positive("请选择学校")
+  )
 });
 
 function validateBody(schema) {
@@ -149,6 +157,7 @@ module.exports = {
   superClassUpdateSchema,
   resetPasswordSchema,
   registrationCodeCreateSchema,
+  schoolCreateSchema,
   accountCreateSchema,
   accountUpdateSchema,
   validateBody

@@ -8,6 +8,7 @@ import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
 import { compressHomeworkImage } from "../image.js";
+import SchoolTag from "../components/SchoolTag.jsx";
 import html2canvas from "html2canvas";
 
 const CAL_WEEK = ["日","一","二","三","四","五","六"];
@@ -198,7 +199,7 @@ function AddPanel({ subject, onClose }) {
 
 export default function BoardPage() {
   const {
-    store, isAdmin, isMember, canEdit, boardDisplay, setBoardDisplay, boardHwLayout, setBoardHwLayout,
+    store, session, isAdmin, isMember, canEdit, boardDisplay, setBoardDisplay, boardHwLayout, setBoardHwLayout,
     boardDate, setBoardDate, toast, toggleReminder, setExpected, expectedIds
   } = useApp();
   const navigate = useNavigate();
@@ -322,7 +323,7 @@ export default function BoardPage() {
         <Box className="ico blue" title="今日总览">📋</Box>
         <Box>
           <Typography component="h1">{isToday ? "今日总览" : "历史回看"}</Typography>
-          <Typography component="p">{(store.settings && store.settings.className ? store.settings.className + " · " : "") + dateLabel(selected)} {WEEK[parseDate(selected) ? parseDate(selected).getDay() : new Date().getDay()]} · {isToday ? "作业 / 请假 / 提醒一屏看全" : "正在查看这天的作业、请假与提醒"}</Typography>
+          <Typography component="p">{store.settings && store.settings.className ? <>{store.settings.className}<SchoolTag schoolName={session && session.class ? session.class.schoolName : ""} /> · </> : null}{dateLabel(selected)} {WEEK[parseDate(selected) ? parseDate(selected).getDay() : new Date().getDay()]} · {isToday ? "作业 / 请假 / 提醒一屏看全" : "正在查看这天的作业、请假与提醒"}</Typography>
         </Box>
         <Box className="spacer" />
         <Button className="btn ghost tiny overview-shot-btn" onClick={downloadOverview} disabled={shotBusy}>

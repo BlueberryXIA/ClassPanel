@@ -6,6 +6,7 @@ import AddHomeRoundedIcon from "@mui/icons-material/AddHomeRounded";
 import { apiRequest } from "../api.js";
 import { useApp } from "../state/AppContext.jsx";
 import { AgreementGate, UserAgreementDialog } from "../components/UserAgreement.jsx";
+import SchoolTag from "../components/SchoolTag.jsx";
 
 const tabs = [
   { key: "homework", label: "作业查看", icon: <MenuBookRoundedIcon fontSize="small" /> },
@@ -82,6 +83,9 @@ export default function LoginPage() {
   const [publicError, setPublicError] = useState("");
   const [publicData, setPublicData] = useState(null);
   const [busy, setBusy] = useState("");
+  const [codeSchool, setCodeSchool] = useState(null);
+  const [codeSchoolBusy, setCodeSchoolBusy] = useState(false);
+  const [codeSchoolError, setCodeSchoolError] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [showAgreement, setShowAgreement] = useState(false);
   const [err, setErr] = useState({ account: "", register: "" });
@@ -148,6 +152,45 @@ export default function LoginPage() {
       setPublicBusy(false);
     }
   }
+
+  useEffect(() => {
+    if (isLocal || tab !== "register") {
+      setCodeSchool(null);
+      setCodeSchoolBusy(false);
+      setCodeSchoolError("");
+      return undefined;
+    }
+    const code = reg.registrationCode.trim();
+    if (code.length < 4) {
+      setCodeSchool(null);
+      setCodeSchoolBusy(false);
+      setCodeSchoolError("");
+      return undefined;
+    }
+    let alive = true;
+    setCodeSchoolBusy(true);
+    setCodeSchoolError("");
+    const timer = setTimeout(() => {
+      apiRequest("/public/registration-codes/" + encodeURIComponent(code), { public: true })
+        .then((data) => {
+          if (!alive) return;
+          if (!data.valid) {
+            setCodeSchool(null);
+            setCodeSchoolError(data.message || "注册码无效");
+            return;
+          }
+          setCodeSchool(data.school || null);
+          setCodeSchoolError(data.school ? "" : "该注册码未绑定学校（旧注册码）");
+        })
+        .catch((e2) => {
+          if (alive) setCodeSchoolError(e2.message || "学校识别失败");
+        })
+        .finally(() => {
+          if (alive) setCodeSchoolBusy(false);
+        });
+    }, 350);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [reg.registrationCode, tab, isLocal]);
 
   async function submitAccount(e) {
     e.preventDefault();
@@ -386,7 +429,7 @@ export default function LoginPage() {
                   >
                     <MenuItem value="">请选择班级</MenuItem>
                     {publicClasses.map((item) => (
-                      <MenuItem key={item.id} value={String(item.id)}>{item.name}</MenuItem>
+                      <MenuItem key={item.id} value={String(item.id)}>{item.name}{item.schoolName ? "（" + item.schoolName + "）" : ""}</MenuItem>
                     ))}
                   </TextField>
                   <Button className="btn" type="submit" disabled={publicBusy || !publicClassId} sx={{ whiteSpace: "nowrap" }}>
@@ -398,7 +441,7 @@ export default function LoginPage() {
                   <Box className="public-hw-result">
                     <Box className="public-hw-result-hd">
                       <Box>
-                        <b>{publicData.class ? publicData.class.name : "班级作业"}</b>
+                        <b>{publicData.class ? publicData.class.name : "班级作业"}{publicData.class ? <SchoolTag schoolName={publicData.class.schoolName} /> : null}</b>
                         <span>{publicData.range ? publicData.range.from + " 至 " + publicData.range.to : ""}</span>
                       </Box>
                       <em>{publicData.homeworks && publicData.homeworks.length ? publicData.homeworks.length + " 项" : "暂无作业"}</em>
@@ -457,6 +500,9 @@ export default function LoginPage() {
                   onChange={(e) => setReg({ ...reg, registrationCode: e.target.value.toUpperCase() })}
                   placeholder="请输入注册码"
                 />
+                {codeSchoolBusy ? <Typography className="school-recognized pending">正在识别学校…</Typography> : null}
+                {!codeSchoolBusy && codeSchool ? <Box className="school-recognized">自动识别学校：<b>{codeSchool.name}</b><em>由注册码绑定，不可修改</em></Box> : null}
+                {!codeSchoolBusy && !codeSchool && codeSchoolError ? <Typography className="school-recognized pending">{codeSchoolError}</Typography> : null}
                 <Typography className="fl" component="label">班级名称（最多 10 个字符）</Typography>
                 <TextField
                   fullWidth size="small" inputProps={{ maxLength: 10 }} value={reg.className}

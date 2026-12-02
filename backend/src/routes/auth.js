@@ -29,9 +29,10 @@ router.post(
     const { username, password } = req.validated;
     let rows = await query(
       `SELECT ca.id, ca.class_id, ca.username, ca.display_name, ca.is_main, ca.password_hash,
-              c.name AS class_name, c.status
+              c.name AS class_name, c.school_id, sc.name AS school_name, c.status
          FROM class_admins ca
          JOIN classes c ON c.id = ca.class_id
+         LEFT JOIN schools sc ON sc.id = c.school_id
         WHERE ca.username = ? LIMIT 1`,
       [username]
     );
@@ -39,9 +40,10 @@ router.post(
     if (!rows.length) {
       rows = await query(
         `SELECT cm.id, cm.class_id, cm.username, cm.display_name, 0 AS is_main, cm.password_hash,
-                c.name AS class_name, c.status
+                c.name AS class_name, c.school_id, sc.name AS school_name, c.status
            FROM class_members cm
            JOIN classes c ON c.id = cm.class_id
+           LEFT JOIN schools sc ON sc.id = c.school_id
           WHERE cm.username = ? LIMIT 1`,
         [username]
       );
@@ -72,7 +74,7 @@ router.post(
       role,
       isMain: accountType === "admin" ? !!row.is_main : false,
       expiresAt: null,
-      class: publicClass({ id: row.class_id, name: row.class_name, status: row.status }),
+      class: publicClass({ id: row.class_id, name: row.class_name, school_name: row.school_name, status: row.status }),
       account: { username: row.username, displayName: row.display_name || row.username }
     });
   })
@@ -119,9 +121,10 @@ router.post(
     const { accessToken } = req.validated;
     const rows = await query(
       `SELECT t.id, t.class_id, t.label, t.expires_at, t.revoked,
-              c.name AS class_name, c.status
+              c.name AS class_name, c.school_id, sc.name AS school_name, c.status
          FROM access_tokens t
          JOIN classes c ON c.id = t.class_id
+         LEFT JOIN schools sc ON sc.id = c.school_id
         WHERE t.token = ? LIMIT 1`,
       [accessToken]
     );
@@ -152,7 +155,7 @@ router.post(
     res.json({
       token,
       role: "class_display",
-      class: publicClass({ id: row.class_id, name: row.class_name, status: row.status }),
+      class: publicClass({ id: row.class_id, name: row.class_name, school_name: row.school_name, status: row.status }),
       account: null,
       tokenInfo: {
         id: Number(row.id),
@@ -171,7 +174,7 @@ router.get(
     res.json({
       role: auth.role,
       isMain: !!auth.isMain,
-      class: auth.role === "super_admin" ? null : { id: auth.classId, name: auth.className },
+      class: auth.role === "super_admin" ? null : { id: auth.classId, name: auth.className, schoolName: auth.schoolName || "" },
       account:
         auth.role === "class_admin"
           ? { username: auth.username, displayName: auth.displayName || auth.username }

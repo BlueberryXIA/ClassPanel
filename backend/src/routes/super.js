@@ -5,7 +5,7 @@ const { query, withTransaction, isDuplicateError } = require("../db");
 const { authenticate, requireRole } = require("../auth");
 const { asyncHandler } = require("../http");
 const { stateSummary, sanitizePayload } = require("../state");
-const { superClassUpdateSchema, resetPasswordSchema, registrationCodeCreateSchema, validateBody } = require("../validation");
+const { superClassUpdateSchema, resetPasswordSchema, registrationCodeCreateSchema, schoolCreateSchema, validateBody } = require("../validation");
 
 const router = express.Router();
 
@@ -32,6 +32,38 @@ router.get(
 );
 
 router.get(
+  "/schools",
+  asyncHandler(async (req, res) => {
+    const rows = await query("SELECT id, name, created_at FROM schools ORDER BY name ASC, id ASC");
+    res.json({
+      schools: rows.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        createdAt: row.created_at
+      }))
+    });
+  })
+);
+
+router.post(
+  "/schools",
+  validateBody(schoolCreateSchema),
+  asyncHandler(async (req, res) => {
+    const name = String(req.validated.name || "").trim();
+    try {
+      const result = await query("INSERT INTO schools (name) VALUES (?)", [name]);
+      const rows = await query("SELECT id, name, created_at FROM schools WHERE id = ? LIMIT 1", [result.insertId]);
+      res.status(201).json({ school: { id: Number(rows[0].id), name: rows[0].name, createdAt: rows[0].created_at } });
+    } catch (error) {
+      if (isDuplicateError(error)) {
+        return res.status(409).json({ error: "school_exists", message: "该学校已经存在" });
+      }
+      throw error;
+    }
+  })
+);
+
+router.get(
   "/classes",
   asyncHandler(async (req, res) => {
     const q = String(req.query.q || "").trim();
@@ -43,7 +75,8 @@ router.get(
       params.push(like, like, like);
     }
     const rows = await query(
-      `SELECT c.id, c.name, c.status, c.max_students, c.max_teachers, c.permanent_storage, c.created_at, c.updated_at,
+      `SELECT c.id, c.name, c.status, c.school_id, sc.name AS school_name,
+              c.max_students, c.max_teachers, c.permanent_storage, c.created_at, c.updated_at,
               ca.username AS admin_username, ca.display_name AS admin_display_name,
               COALESCE(s.revision, 0) AS revision, s.updated_at AS state_updated_at,
               COALESCE(JSON_LENGTH(s.payload->'$.homeworks'), 0) AS homeworks_count,
@@ -55,6 +88,7 @@ router.get(
                 WHERE t.class_id = c.id AND t.revoked = 0
                   AND (t.expires_at IS NULL OR t.expires_at > NOW())) AS active_tokens
          FROM classes c
+         LEFT JOIN schools sc ON sc.id = c.school_id
          LEFT JOIN class_admins ca ON ca.class_id = c.id AND ca.is_main = 1
          LEFT JOIN class_states s ON s.class_id = c.id
          ${where}
@@ -79,8 +113,10 @@ router.get(
   asyncHandler(async (req, res) => {
     const rows = await query(
       `SELECT rc.id, rc.code, rc.note, rc.max_uses, rc.used_count, rc.expires_at,
-              rc.revoked, rc.created_at, rc.last_used_at, sa.username AS created_by_username
+              rc.revoked, rc.created_at, rc.last_used_at, rc.school_id,
+              sc.name AS school_name, sa.username AS created_by_username
          FROM registration_codes rc
+         LEFT JOIN schools sc ON sc.id = rc.school_id
          LEFT JOIN super_admins sa ON sa.id = rc.created_by
         ORDER BY rc.created_at DESC, rc.id DESC
         LIMIT 300`
@@ -90,6 +126,7 @@ router.get(
         id: Number(row.id),
         code: row.code,
         note: row.note || "",
+        school: row.school_id ? { id: Number(row.school_id), name: row.school_name || "" } : null,
         maxUses: Number(row.max_uses),
         usedCount: Number(row.used_count),
         remaining: Number(row.max_uses) === 0 ? null : Math.max(0, Number(row.max_uses) - Number(row.used_count)),
@@ -110,6 +147,9 @@ router.post(
   validateBody(registrationCodeCreateSchema),
   asyncHandler(async (req, res) => {
     const { note } = req.validated;
+    const schoolId = Number(req.validated.schoolId);
+    const schools = await query("SELECT id, name FROM schools WHERE id = ? LIMIT 1", [schoolId]);
+    if (!schools.length) return res.status(400).json({ error: "invalid_school", message: "请选择有效的学校" });
     const maxUses = Number(req.validated.maxUses);
     if (!Number.isInteger(maxUses) || maxUses < 0 || maxUses > 1000) {
       return res.status(400).json({ error: "validation_error", message: "可用次数需为 0-1000，0 表示不限次数" });
@@ -131,9 +171,9 @@ router.post(
       for (let i = 0; i < 16; i += 1) code += alphabet[bytes[i] % alphabet.length];
       try {
         const result = await query(
-          `INSERT INTO registration_codes (code, note, max_uses, expires_at, created_by)
-           VALUES (?, ?, ?, ?, ?)`,
-          [code, note || "", maxUses, expiresAt, req.auth.superId]
+          `INSERT INTO registration_codes (code, note, school_id, max_uses, expires_at, created_by)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [code, note || "", schoolId, maxUses, expiresAt, req.auth.superId]
         );
         inserted = { id: result.insertId, code };
       } catch (error) {
@@ -143,8 +183,10 @@ router.post(
     if (!inserted) return res.status(500).json({ error: "code_generation_failed", message: "注册码生成失败，请重试" });
     const rows = await query(
       `SELECT rc.id, rc.code, rc.note, rc.max_uses, rc.used_count, rc.expires_at,
-              rc.revoked, rc.created_at, rc.last_used_at, sa.username AS created_by_username
+              rc.revoked, rc.created_at, rc.last_used_at, rc.school_id,
+              sc.name AS school_name, sa.username AS created_by_username
          FROM registration_codes rc
+         LEFT JOIN schools sc ON sc.id = rc.school_id
          LEFT JOIN super_admins sa ON sa.id = rc.created_by
         WHERE rc.id = ? LIMIT 1`,
       [inserted.id]
@@ -155,6 +197,7 @@ router.post(
         id: Number(row.id),
         code: row.code,
         note: row.note || "",
+        school: row.school_id ? { id: Number(row.school_id), name: row.school_name || "" } : null,
         maxUses: Number(row.max_uses),
         usedCount: Number(row.used_count),
         remaining: Number(row.max_uses) === 0 ? null : Math.max(0, Number(row.max_uses) - Number(row.used_count)),
@@ -186,12 +229,14 @@ router.get(
   "/classes/:classId",
   asyncHandler(async (req, res) => {
     const rows = await query(
-      `SELECT c.id, c.name, c.status, c.max_students, c.max_teachers, c.permanent_storage, c.created_at, c.updated_at,
+      `SELECT c.id, c.name, c.status, c.school_id, sc.name AS school_name,
+              c.max_students, c.max_teachers, c.permanent_storage, c.created_at, c.updated_at,
               ca.id AS admin_id, ca.username AS admin_username,
               ca.display_name AS admin_display_name, ca.created_at AS admin_created_at,
               ca.last_login_at AS admin_last_login_at,
               s.payload, s.revision, s.updated_at AS state_updated_at
          FROM classes c
+         LEFT JOIN schools sc ON sc.id = c.school_id
          LEFT JOIN class_admins ca ON ca.class_id = c.id AND ca.is_main = 1
          LEFT JOIN class_states s ON s.class_id = c.id
         WHERE c.id = ? LIMIT 1`,
@@ -211,6 +256,8 @@ router.get(
         id: Number(row.id),
         name: row.name,
         status: row.status,
+        schoolId: row.school_id ? Number(row.school_id) : null,
+        schoolName: row.school_name || "",
         maxStudents: Number(row.max_students == null ? 60 : row.max_students),
         maxTeachers: Number(row.max_teachers == null ? 15 : row.max_teachers),
         permanentStorage: !!row.permanent_storage,

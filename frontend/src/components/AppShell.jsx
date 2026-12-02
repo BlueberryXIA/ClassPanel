@@ -2,6 +2,7 @@ import React from "react";
 import { NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Alert, Avatar, Box, Button, Snackbar, Stack, Typography } from "@mui/material";
 import { useApp } from "../state/AppContext.jsx";
+import SchoolTag from "./SchoolTag.jsx";
 import { beijingDate, fmtSyncTime, pad } from "../utils.js";
 import HomePage from "../pages/HomePage.jsx";
 import BoardPage from "../pages/BoardPage.jsx";
@@ -43,7 +44,7 @@ export default function AppShell() {
           <Box className="brand" component={NavLink} to="/home">
             <Avatar className="badge-logo" id="brandBadge" src="/icon-256.png" alt="班级小窝" sx={{ width: 42, height: 42, background: "#fff" }} />
             <Box>
-              <Typography className="nm" id="brandName">{classLabel}</Typography>
+              <Typography className="nm" id="brandName">{classLabel}<SchoolTag schoolName={session && session.class ? session.class.schoolName : ""} /></Typography>
               <Typography className="tm">班级小窝</Typography>
             </Box>
           </Box>
@@ -84,7 +85,7 @@ export default function AppShell() {
 
       <Box className="footbar">
         <Typography component="span">
-          💗 <span id="footClass">{classLabel}</span> ·{" "}
+          💗 <span id="footClass">{classLabel}</span><SchoolTag schoolName={session && session.class ? session.class.schoolName : ""} /> ·{" "}
           <span className={"role-tag " + (isAdmin ? "admin" : "guest")} id="footRole">
             {isAdmin ? (isMain ? "班级主账号" : "班级管理员") : isMember ? "普通账号" : "访客"}
           </span>{" "}
