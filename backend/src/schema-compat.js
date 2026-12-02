@@ -36,6 +36,14 @@ async function ensureRuntimeSchema() {
     await addColumn("homework_share_created_at", "homework_share_created_at DATETIME NULL AFTER homework_share_token");
     await addColumn("permanent_storage", "permanent_storage TINYINT(1) NOT NULL DEFAULT 0 AFTER homework_share_created_at");
     await addColumn("school_id", "school_id BIGINT UNSIGNED NULL AFTER status");
+    await addColumn("name_key", "name_key VARCHAR(12) NULL AFTER name");
+    await conn.query("UPDATE classes SET name_key = REPLACE(REPLACE(REPLACE(name, '（', '('), '）', ')'), '－', '-') WHERE name_key IS NULL OR name_key = ''");
+
+    const [oldUnique] = await conn.query(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'uk_classes_name'",
+      [config.db.database]
+    );
+    if (oldUnique.length) await conn.query("ALTER TABLE classes DROP INDEX uk_classes_name");
 
     const [codeCols] = await conn.query(
       `SELECT COLUMN_NAME FROM information_schema.columns
@@ -76,6 +84,19 @@ async function ensureRuntimeSchema() {
       [config.db.database]
     );
     if (!codeFk.length) await conn.query("ALTER TABLE registration_codes ADD CONSTRAINT fk_registration_codes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL");
+
+    const [nameUnique] = await conn.query(
+      "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'uk_classes_school_name'",
+      [config.db.database]
+    );
+    if (!nameUnique.length) {
+      try {
+        await conn.query("ALTER TABLE classes MODIFY COLUMN name_key VARCHAR(12) NOT NULL");
+        await conn.query("ALTER TABLE classes ADD UNIQUE INDEX uk_classes_school_name (school_id, name_key)");
+      } catch (error) {
+        console.warn("[schema] 无法创建学校内班级名称唯一索引：", error.message);
+      }
+    }
   } finally {
     conn.release();
   }

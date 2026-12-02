@@ -6,6 +6,7 @@ import {
 import CloseRoundedIcon from "@mui/icons-material/CloseRounded";
 import LogoutRoundedIcon from "@mui/icons-material/LogoutRounded";
 import { useApp } from "../state/AppContext.jsx";
+import { classNameError } from "../className.js";
 import { apiRequest } from "../api.js";
 import {
   AVATAR_COLORS, HOME_SUBJECT_ORDER, TEACHER_ROLES,
@@ -216,8 +217,8 @@ export default function SettingsPage() {
 
   function saveClassInfo() {
     if (!canSet) return;
-    if (!className.trim()) { toast("班级名称不能为空", "🏫"); return; }
-    if (Array.from(className.trim()).length > 10) { toast("班级名称最多 10 个字符", "🏫"); return; }
+    const nameErr = classNameError(className);
+    if (nameErr && className.trim() !== (store.settings.className || "")) { toast(nameErr, "🏫"); return; }
     saveSettings({ className: className.trim(), examDate });
     toast("设置已保存", "⚙️");
   }
@@ -361,7 +362,7 @@ export default function SettingsPage() {
         <Paper className="card" elevation={0}>
           <Box className="card-hd"><Box className="ico orange">🏫</Box><Typography component="h2">班级信息</Typography></Box>
           <Box sx={{ display: "grid", gap: 1.5 }}>
-            <TextField size="small" label="班级名称" value={className} inputProps={{ maxLength: 10 }} disabled={!canSet} onChange={(e) => setClassName(e.target.value)} />
+            <TextField size="small" label="班级名称" value={className} inputProps={{ maxLength: 12 }} disabled={!canSet} onChange={(e) => setClassName(e.target.value)} />
             <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 1.5 }}>
               <TextField size="small" type="date" label="高考日期" value={examDate} disabled={!canSet} onChange={(e) => setExamDate(e.target.value)} InputLabelProps={{ shrink: true }} />
               <Box className="stu-total-box"><b>{students.length}</b><span>人 · 学生档案自动统计</span></Box>

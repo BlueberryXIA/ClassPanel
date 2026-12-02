@@ -147,6 +147,47 @@ async function migrateSchools(conn) {
   }
 }
 
+async function migrateClassNameRules(conn) {
+  const [cols] = await conn.query(
+    `SELECT COLUMN_NAME FROM information_schema.columns
+      WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND COLUMN_NAME = 'name_key'`,
+    [config.db.database]
+  );
+  if (!cols.length) {
+    await conn.query("ALTER TABLE classes ADD COLUMN name_key VARCHAR(12) NULL AFTER name");
+    console.log("[db:init] 已增加 classes.name_key");
+  }
+  await conn.query("UPDATE classes SET name_key = REPLACE(REPLACE(REPLACE(name, '（', '('), '）', ')'), '－', '-') WHERE name_key IS NULL OR name_key = ''");
+
+  const [oldUnique] = await conn.query(
+    "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'uk_classes_name'",
+    [config.db.database]
+  );
+  if (oldUnique.length) {
+    await conn.query("ALTER TABLE classes DROP INDEX uk_classes_name");
+    console.log("[db:init] 已移除全局班级名称唯一约束");
+  }
+  const [newUnique] = await conn.query(
+    "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'uk_classes_school_name'",
+    [config.db.database]
+  );
+  if (!newUnique.length) {
+    try {
+      await conn.query("ALTER TABLE classes MODIFY COLUMN name_key VARCHAR(12) NOT NULL");
+      await conn.query("ALTER TABLE classes ADD UNIQUE INDEX uk_classes_school_name (school_id, name_key)");
+      console.log("[db:init] 已增加学校内班级名称唯一约束");
+    } catch (error) {
+      // 旧库可能存在仅括号不同的重复名称；先保留可用的普通索引，应用层继续校验。
+      console.warn("[db:init] 无法创建学校内唯一索引，将改用普通索引：", error.message);
+      const [plain] = await conn.query(
+        "SELECT INDEX_NAME FROM information_schema.statistics WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'classes' AND INDEX_NAME = 'idx_classes_school_name'",
+        [config.db.database]
+      );
+      if (!plain.length) await conn.query("ALTER TABLE classes ADD INDEX idx_classes_school_name (school_id, name_key)");
+    }
+  }
+}
+
 async function main() {
   const schemaPath = path.join(__dirname, "..", "sql", "schema.sql");
   const schema = fs.readFileSync(schemaPath, "utf8");
@@ -170,6 +211,7 @@ async function main() {
     await migrateHomeworkShare(conn);
     await migratePermanentStorage(conn);
     await migrateSchools(conn);
+    await migrateClassNameRules(conn);
     console.log(`[db:init] schema 已应用到 ${config.db.host}:${config.db.port}/${config.db.database}`);
   } finally {
     await conn.end();

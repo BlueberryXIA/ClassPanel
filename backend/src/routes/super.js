@@ -5,6 +5,7 @@ const { query, withTransaction, isDuplicateError } = require("../db");
 const { authenticate, requireRole } = require("../auth");
 const { asyncHandler } = require("../http");
 const { stateSummary, sanitizePayload } = require("../state");
+const { classNameKey } = require("../class-name");
 const { superClassUpdateSchema, resetPasswordSchema, registrationCodeCreateSchema, schoolCreateSchema, validateBody } = require("../validation");
 
 const router = express.Router();
@@ -304,11 +305,28 @@ router.patch(
     const { name, status, maxStudents, maxTeachers, permanentStorage } = req.validated;
     try {
       await withTransaction(async (conn) => {
+        const [classRows] = await conn.execute("SELECT school_id FROM classes WHERE id = ? FOR UPDATE", [req.params.classId]);
+        if (!classRows.length) {
+          const error = new Error("class_not_found");
+          error.status = 404;
+          throw error;
+        }
+        const classRow = classRows[0];
         const updates = [];
         const params = [];
         if (name !== undefined) {
-          updates.push("name = ?");
-          params.push(name);
+          const nameKey = classNameKey(name);
+          const [duplicate] = await conn.execute(
+            "SELECT id FROM classes WHERE school_id <=> ? AND name_key = ? AND id <> ? LIMIT 1",
+            [classRow.school_id || null, nameKey, req.params.classId]
+          );
+          if (duplicate.length) {
+            const error = new Error("class_name_exists");
+            error.status = 409;
+            throw error;
+          }
+          updates.push("name = ?, name_key = ?");
+          params.push(name, nameKey);
         }
         if (status !== undefined) {
           updates.push("status = ?");
@@ -342,8 +360,11 @@ router.patch(
       });
     } catch (error) {
       if (error.status === 404) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+      if (error.status === 409 || (error && error.message === "class_name_exists")) {
+        return res.status(409).json({ error: "class_name_exists", message: "同一学校内班级名称不能重复" });
+      }
       if (isDuplicateError(error)) {
-        return res.status(409).json({ error: "class_name_exists", message: "该班级名称已被注册" });
+        return res.status(409).json({ error: "class_name_exists", message: "同一学校内班级名称不能重复" });
       }
       throw error;
     }

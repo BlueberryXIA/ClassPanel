@@ -7,6 +7,7 @@ import { apiRequest } from "../api.js";
 import { useApp } from "../state/AppContext.jsx";
 import { AgreementGate, UserAgreementDialog } from "../components/UserAgreement.jsx";
 import SchoolTag from "../components/SchoolTag.jsx";
+import { classNameError } from "../className.js";
 
 const tabs = [
   { key: "homework", label: "作业查看", icon: <MenuBookRoundedIcon fontSize="small" /> },
@@ -254,8 +255,8 @@ export default function LoginPage() {
       return;
     }
     if (!isLocal && !reg.registrationCode.trim()) { setError("register", "请填写总管理员提供的注册码"); return; }
-    if (!reg.className.trim()) { setError("register", "请填写班级名称"); return; }
-    if (Array.from(reg.className.trim()).length > 10) { setError("register", "班级名称最多 10 个字符"); return; }
+    const nameErr = classNameError(reg.className);
+    if (nameErr) { setError("register", nameErr); return; }
     if (reg.adminPassword !== reg.adminPassword2) { setError("register", "两次输入的密码不一致"); return; }
     setBusy("register");
     try {
@@ -356,9 +357,9 @@ export default function LoginPage() {
             <Typography className="login-hint">本机只能创建一个班级。创建后，本机将不再显示注册入口。</Typography>
             <Typography className="fl" component="label">班级名称（最多 10 个字符）</Typography>
             <TextField
-              fullWidth size="small" inputProps={{ maxLength: 10 }} value={reg.className}
+              fullWidth size="small" inputProps={{ maxLength: 12 }} value={reg.className}
               onChange={(e) => setReg({ ...reg, className: e.target.value })}
-              placeholder="例如：高三(4)班"
+              placeholder="例如：高三四班、一（二）班"
             />
             <Box className="login-grid">
               <Box>
@@ -505,9 +506,9 @@ export default function LoginPage() {
                 {!codeSchoolBusy && !codeSchool && codeSchoolError ? <Typography className="school-recognized pending">{codeSchoolError}</Typography> : null}
                 <Typography className="fl" component="label">班级名称（最多 10 个字符）</Typography>
                 <TextField
-                  fullWidth size="small" inputProps={{ maxLength: 10 }} value={reg.className}
+                  fullWidth size="small" inputProps={{ maxLength: 12 }} value={reg.className}
                   onChange={(e) => setReg({ ...reg, className: e.target.value })}
-                  placeholder="例如：高三(4)班"
+                  placeholder="例如：高三四班、一（二）班"
                 />
                 <Box className="login-grid">
                   <Box>

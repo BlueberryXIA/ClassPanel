@@ -1,4 +1,5 @@
 const { z } = require("zod");
+const { classNameError } = require("./class-name");
 
 function charLength(value) {
   return Array.from(String(value || "")).length;
@@ -8,7 +9,7 @@ const className = z
   .string({ required_error: "请填写班级名称" })
   .trim()
   .min(1, "班级名称不能为空")
-  .refine((value) => charLength(value) <= 10, "班级名称最多 10 个字符");
+  .refine((value) => !classNameError(value), (value) => ({ message: classNameError(value) }));
 
 const username = z
   .string({ required_error: "请填写管理员账号" })

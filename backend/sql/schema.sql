@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS schools (
 
 CREATE TABLE IF NOT EXISTS classes (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  name VARCHAR(10) NOT NULL,
+  name VARCHAR(12) NOT NULL,
+  name_key VARCHAR(12) NOT NULL,
   status ENUM('active', 'disabled') NOT NULL DEFAULT 'active',
   school_id BIGINT UNSIGNED NULL,
   max_students INT UNSIGNED NOT NULL DEFAULT 60,
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS classes (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  UNIQUE KEY uk_classes_name (name),
+  UNIQUE KEY uk_classes_school_name (school_id, name_key),
   UNIQUE KEY uk_classes_homework_share (homework_share_token),
   KEY idx_classes_school (school_id),
   CONSTRAINT fk_classes_school FOREIGN KEY (school_id) REFERENCES schools (id) ON DELETE SET NULL

@@ -10,6 +10,7 @@ const { buildGuestPayload } = require("../guest-permissions");
 const realtime = require("../realtime");
 const { limitsFromRow, limitViolation } = require("../class-limits");
 const { DEFAULT_RETENTION_DAYS, prunePayload } = require("../retention");
+const { classNameKey, classNameError } = require("../class-name");
 const {
   registerSchema,
   stateSchema,
@@ -17,8 +18,7 @@ const {
   changePasswordSchema,
   accountCreateSchema,
   accountUpdateSchema,
-  validateBody,
-  charLength
+  validateBody
 } = require("../validation");
 
 const router = express.Router();
@@ -98,9 +98,19 @@ router.post(
           error.registrationCodeInvalid = true;
           throw error;
         }
+        const nameKey = classNameKey(className);
+        const [sameName] = await conn.execute(
+          "SELECT id FROM classes WHERE school_id <=> ? AND name_key = ? LIMIT 1 FOR UPDATE",
+          [codeRow.school_id || null, nameKey]
+        );
+        if (sameName.length) {
+          const error = new Error("同一学校内班级名称不能重复");
+          error.classNameExists = true;
+          throw error;
+        }
         const [classResult] = await conn.execute(
-          "INSERT INTO classes (name, status, school_id) VALUES (?, 'active', ?)",
-          [className, codeRow.school_id || null]
+          "INSERT INTO classes (name, name_key, status, school_id) VALUES (?, ?, 'active', ?)",
+          [className, nameKey, codeRow.school_id || null]
         );
         const classId = classResult.insertId;
         const [adminResult] = await conn.execute(
@@ -129,10 +139,13 @@ router.post(
       if (error && error.registrationCodeInvalid) {
         return res.status(400).json({ error: "invalid_registration_code", message: error.message });
       }
+      if (error && error.classNameExists) {
+        return res.status(409).json({ error: "class_name_exists", message: error.message });
+      }
       if (isDuplicateError(error)) {
         const message = String(error.message || "");
-        if (message.includes("uk_classes_name")) {
-          return res.status(409).json({ error: "class_name_exists", message: "该班级名称已被注册" });
+        if (message.includes("uk_classes_school_name") || message.includes("uk_classes_name")) {
+          return res.status(409).json({ error: "class_name_exists", message: "同一学校内班级名称不能重复" });
         }
         if (message.includes("uk_class_admins_username")) {
           return res.status(409).json({ error: "admin_username_exists", message: "该管理员账号已被使用" });
@@ -230,7 +243,7 @@ router.put(
 
     const incoming = validation.data.payload;
     const rows = await query(
-      `SELECT c.name AS class_name, c.max_students, c.max_teachers, c.permanent_storage, s.payload, s.revision
+      `SELECT c.name AS class_name, c.school_id, c.max_students, c.max_teachers, c.permanent_storage, s.payload, s.revision
          FROM classes c
          LEFT JOIN class_states s ON s.class_id = c.id
         WHERE c.id = ? LIMIT 1`,
@@ -260,12 +273,23 @@ router.put(
     let className = String(current.class_name || "");
     if (req.auth.role === "class_admin") {
       const wanted = String((nextPayload.settings && nextPayload.settings.className) || "").trim();
-      if (wanted && charLength(wanted) <= 10 && wanted !== className) {
+      if (wanted && wanted !== className) {
+        const nameError = classNameError(wanted);
+        if (nameError) return res.status(400).json({ error: "invalid_class_name", message: nameError });
+        const nameKey = classNameKey(wanted);
+        const duplicate = await query(
+          "SELECT id FROM classes WHERE school_id <=> ? AND name_key = ? AND id <> ? LIMIT 1",
+          [current.school_id || null, nameKey, req.params.classId]
+        );
+        if (duplicate.length) {
+          return res.status(409).json({ error: "class_name_exists", message: "同一学校内班级名称不能重复" });
+        }
         try {
-          await query("UPDATE classes SET name = ? WHERE id = ?", [wanted, req.params.classId]);
+          await query("UPDATE classes SET name = ?, name_key = ? WHERE id = ?", [wanted, nameKey, req.params.classId]);
           className = wanted;
         } catch (error) {
           if (!isDuplicateError(error)) throw error;
+          return res.status(409).json({ error: "class_name_exists", message: "同一学校内班级名称不能重复" });
         }
       }
     }
