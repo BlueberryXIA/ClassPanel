@@ -11,6 +11,7 @@ const realtime = require("../realtime");
 const { limitsFromRow, limitViolation } = require("../class-limits");
 const { DEFAULT_RETENTION_DAYS, prunePayload } = require("../retention");
 const { classNameKey, classNameError } = require("../class-name");
+const { renderOverviewJpeg, shanghaiDateKey } = require("../overview-image");
 const {
   registerSchema,
   stateSchema,
@@ -170,6 +171,40 @@ router.delete(
     const result = await query("DELETE FROM classes WHERE id = ?", [req.params.classId]);
     if (!result.affectedRows) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
     res.status(204).end();
+  })
+);
+
+router.get(
+  "/:classId/overview",
+  authenticate,
+  requireClassAccess,
+  asyncHandler(async (req, res) => {
+    const rows = await query(
+      `SELECT c.name, sc.name AS school_name, s.payload
+         FROM classes c
+         LEFT JOIN schools sc ON sc.id = c.school_id
+         LEFT JOIN class_states s ON s.class_id = c.id
+        WHERE c.id = ? LIMIT 1`,
+      [req.params.classId]
+    );
+    if (!rows.length) return res.status(404).json({ error: "class_not_found", message: "班级不存在" });
+    if (!rows[0].payload) return res.status(404).json({ error: "state_not_found", message: "班级数据不存在" });
+    const payload = sanitizePayload(rows[0].payload);
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || "")) ? String(req.query.date) : shanghaiDateKey();
+    const theme = String(req.query.theme || "warm");
+    const image = renderOverviewJpeg(payload, {
+      className: rows[0].name,
+      schoolName: rows[0].school_name || "",
+      date,
+      theme
+    });
+    const filename = encodeURIComponent(rows[0].name + "_总览_" + date + ".jpg");
+    res.set({
+      "Content-Type": "image/jpeg",
+      "Content-Disposition": "attachment; filename*=UTF-8''" + filename,
+      "Cache-Control": "no-store"
+    });
+    res.send(image);
   })
 );
 

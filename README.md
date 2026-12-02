@@ -362,13 +362,23 @@ npm run db:init
 
 - 页头按钮「🖼 生成总览图」
 - 显示模式下顶部工具栏「🖼 总览图」
-- 自动截取班级名称、日期、作业、图片、日历、提醒和请假
-- 自动隐藏操作按钮、空科目和编辑控件
-- 输出 PNG，文件名包含班级名和查看日期
-- 图片在浏览器本地生成，不上传服务器
-- 使用 `html2canvas`，最高约 3600px 宽
+- 由后端读取班级数据后渲染，不再使用浏览器截图
+- 输出 **JPEG**，文件名包含班级名和查看日期
+- 后端自动排版：班级/学校、日期、作业、作业图片、提醒、请假和回声洞
+- 使用动态高度和主题色，避免固定画布留下大片空白
+- 图片接口需要登录态：`GET /api/classes/:classId/overview?date=YYYY-MM-DD&theme=warm`
 
-对应实现：[BoardPage.jsx](frontend/src/pages/BoardPage.jsx)。
+后端使用 `@resvg/resvg-js` 栅格化 SVG，并通过 `jpeg-js` 编码 JPEG。服务器需要安装中文字体，例如 Ubuntu/Debian：
+
+```bash
+sudo apt install fonts-noto-cjk
+fc-cache -fv
+```
+
+对应实现：
+
+- [BoardPage.jsx](frontend/src/pages/BoardPage.jsx)
+- [overview-image.js](backend/src/overview-image.js)
 
 ---
 
@@ -645,7 +655,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.27`：
+完整版本记录见应用内「开发」页；当前为 `v3.28`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

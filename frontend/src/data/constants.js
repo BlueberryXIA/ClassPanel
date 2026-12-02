@@ -108,6 +108,13 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-02", ver:"v3.28", title:"总览图改为后台渲染 JPEG", items:[
+"移除浏览器 html2canvas 截图，总览图改由后端读取班级数据后渲染。",
+"后端使用 SVG 排版并由 resvg 栅格化，jpeg-js 输出 JPEG。",
+"图片包含班级/学校、日期、作业、作业图片、提醒、请假和回声洞。",
+"画布高度根据内容动态计算，减少空白并保持主题色。",
+"前端总览按钮改为下载后端生成的 JPG，任何已登录班级账号可用。"
+]},
 { date:"2026-12-02", ver:"v3.27", title:"主题色覆盖所有控件", items:[
 "主题切换改为动态 MUI 主题，滑动条、按钮、复选框、开关和输入框聚焦色同步变化。",
 "原生 input、textarea、select 的边框、背景和 focus 光晕同步主题色。",

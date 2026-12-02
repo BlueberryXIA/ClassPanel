@@ -9,7 +9,6 @@ import { useApp } from "../state/AppContext.jsx";
 import { WEEK } from "../data/constants.js";
 import { compressHomeworkImage } from "../image.js";
 import SchoolTag from "../components/SchoolTag.jsx";
-import html2canvas from "html2canvas";
 
 const CAL_WEEK = ["日","一","二","三","四","五","六"];
 import {
@@ -200,7 +199,7 @@ function AddPanel({ subject, onClose }) {
 export default function BoardPage() {
   const {
     store, session, isAdmin, isMember, canEdit, boardDisplay, setBoardDisplay, boardHwLayout, setBoardHwLayout,
-    boardDate, setBoardDate, toast, toggleReminder, setExpected, expectedIds
+    boardDate, setBoardDate, toast, toggleReminder, setExpected, expectedIds, apiBase, uiPrefs
   } = useApp();
   const navigate = useNavigate();
   const today = todayStr();
@@ -210,7 +209,6 @@ export default function BoardPage() {
   const canRemind = canEdit("remind");
   const [addPanel, setAddPanel] = useState("");
   const [shotBusy, setShotBusy] = useState(false);
-  const boardRef = useRef(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [rosterIds, setRosterIds] = useState([]);
 
@@ -277,38 +275,32 @@ export default function BoardPage() {
   };
 
   async function downloadOverview() {
-    if (shotBusy || !boardRef.current) return;
+    if (shotBusy || !session || !session.class) return;
     setShotBusy(true);
     try {
-      const node = boardRef.current;
-      const rect = node.getBoundingClientRect();
-      const scale = Math.max(1, Math.min(2, 3600 / Math.max(1, rect.width)));
-      const canvas = await html2canvas(node, {
-        backgroundColor: "#fff8ef",
-        scale,
-        useCORS: true,
-        logging: false,
-        onclone: (doc) => {
-          doc.querySelectorAll(
-            ".hw-add-btn,.hw-del,.hw-tail,.hw-add-panel,.area-remind .MuiButton-root,.area-leave .MuiButton-root,.cal-nav,.cal-foot button,.page-hd .MuiButton-root,.board-tools,.hd-tip"
-          ).forEach((el) => { el.style.display = "none"; });
-          // 截图时去掉没有作业的空科目，避免总览图出现大片空白。
-          doc.querySelectorAll(".subj-group").forEach((group) => {
-            if (!group.querySelector(".hw-item") && !group.querySelector(".hw-add-panel")) group.style.display = "none";
-          });
-        }
+      const query = new URLSearchParams({ date: selected, theme: (uiPrefs && uiPrefs.theme) || "warm" });
+      const response = await fetch(apiBase + "/classes/" + session.class.id + "/overview?" + query.toString(), {
+        headers: { Authorization: "Bearer " + session.token },
+        cache: "no-store"
       });
-      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1));
-      if (!blob) throw new Error("图片编码失败");
+      if (!response.ok) {
+        let message = "HTTP " + response.status;
+        try {
+          const data = await response.json();
+          message = data.message || data.error || message;
+        } catch (_) { /* ignore */ }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = ((store.settings && store.settings.className) || "班级") + "_总览_" + selected + ".png";
+      a.download = ((store.settings && store.settings.className) || "班级") + "_总览_" + selected + ".jpg";
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1500);
-      toast("总览图已生成", "🖼️");
+      toast("总览图已由后台生成", "🖼️");
     } catch (error) {
       toast("生成总览图失败：" + (error.message || error), "⚠️");
     } finally {
@@ -318,7 +310,7 @@ export default function BoardPage() {
 
   return (
     <>
-      <Box className="overview-capture" ref={boardRef}>
+      <Box className="overview-capture">
       <Box className="page-hd">
         <Box className="ico blue" title="今日总览">📋</Box>
         <Box>
