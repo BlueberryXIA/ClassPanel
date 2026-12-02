@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import { Box, Button, Checkbox, FormControlLabel, Stack, TextField, Typography } from "@mui/material";
 import LockOpenRoundedIcon from "@mui/icons-material/LockOpenRounded";
 import MenuBookRoundedIcon from "@mui/icons-material/MenuBookRounded";
 import AddHomeRoundedIcon from "@mui/icons-material/AddHomeRounded";
@@ -77,9 +77,7 @@ export default function LoginPage() {
   const firstSetup = isLocal && appConfig.storageConfigured && !appConfig.classExists;
   const visibleTabs = isLocal ? tabs.filter((t) => t.key !== "register") : tabs;
   const [tab, setTab] = useState("homework");
-  const [publicClasses, setPublicClasses] = useState([]);
-  const [publicClassId, setPublicClassId] = useState(() => readHomeworkClassCookie());
-  const [publicClassesLoading, setPublicClassesLoading] = useState(false);
+  const [publicClassId, setPublicClassId] = useState(() => readHomeworkClassCookie().replace(/\D/g, "").slice(0, 20));
   const [publicBusy, setPublicBusy] = useState(false);
   const [publicError, setPublicError] = useState("");
   const [publicData, setPublicData] = useState(null);
@@ -100,53 +98,19 @@ export default function LoginPage() {
 
   const setError = (key, message) => setErr((prev) => ({ ...prev, [key]: message }));
 
-  useEffect(() => {
-    if (tab !== "homework") return undefined;
-    let alive = true;
-    setPublicClassesLoading(true);
-    setPublicError("");
-    apiRequest("/public/classes", { public: true })
-      .then((data) => {
-        if (!alive) return;
-        const list = Array.isArray(data && data.classes) ? data.classes : [];
-        setPublicClasses(list);
-        const saved = readHomeworkClassCookie();
-        if (saved && list.some((item) => String(item.id) === String(saved))) {
-          setPublicClassId(saved);
-        } else if (saved) {
-          clearCookieValue(HOMEWORK_CLASS_COOKIE);
-          setPublicClassId("");
-        }
-      })
-      .catch((e2) => {
-        if (alive) setPublicError(e2.message || "班级列表加载失败");
-      })
-      .finally(() => {
-        if (alive) setPublicClassesLoading(false);
-      });
-    return () => { alive = false; };
-  }, [tab]);
-
-  function choosePublicClass(value) {
-    setPublicClassId(value);
-    setPublicData(null);
-    setPublicError("");
-    if (value) writeCookieValue(HOMEWORK_CLASS_COOKIE, value);
-    else clearCookieValue(HOMEWORK_CLASS_COOKIE);
-  }
-
   async function submitPublicHomework(e) {
     e.preventDefault();
     setPublicError("");
-    if (!publicClassId) {
-      setPublicError("请先选择班级");
+    const classId = String(publicClassId || "").trim();
+    if (!/^[1-9]\d*$/.test(classId)) {
+      setPublicError("请输入数字班级 ID");
       return;
     }
     setPublicBusy(true);
     try {
-      const data = await apiRequest("/public/classes/" + encodeURIComponent(publicClassId) + "/homeworks", { public: true });
+      const data = await apiRequest("/public/classes/" + encodeURIComponent(classId) + "/homeworks", { public: true });
       setPublicData(data);
-      writeCookieValue(HOMEWORK_CLASS_COOKIE, publicClassId);
+      writeCookieValue(HOMEWORK_CLASS_COOKIE, classId);
     } catch (e2) {
       setPublicError(e2.message || "作业加载失败");
     } finally {
@@ -420,19 +384,21 @@ export default function LoginPage() {
 
             {tab === "homework" && (
               <Box className="login-panel on" component="form" id="publicHomeworkForm" onSubmit={submitPublicHomework}>
-                <Typography className="login-hint">无需账号或令牌。选择班级后可查看近三日作业；上次选择会保存在本机浏览器 Cookie 中。</Typography>
+                <Typography className="login-hint">无需账号或令牌。填写班主任提供的数字班级 ID，即可查看近三日作业；输入框会自动记住上次填写的编号。</Typography>
                 <Box className="public-hw-toolbar">
                   <TextField
-                    select size="small" label="选择班级" value={publicClassId}
-                    onChange={(e) => choosePublicClass(e.target.value)}
-                    disabled={publicClassesLoading}
-                    helperText={publicClassesLoading ? "正在加载班级…" : publicClasses.length ? "最近选择会作为下次默认值" : "暂无可用班级"}
-                  >
-                    <MenuItem value="">请选择班级</MenuItem>
-                    {publicClasses.map((item) => (
-                      <MenuItem key={item.id} value={String(item.id)}>{item.name}{item.schoolName ? "（" + item.schoolName + "）" : ""}</MenuItem>
-                    ))}
-                  </TextField>
+                    size="small" label="班级 ID" value={publicClassId}
+                    inputProps={{ inputMode: "numeric", pattern: "[0-9]*", maxLength: 20 }}
+                    onChange={(e) => {
+                      const value = e.target.value.replace(/\D/g, "").slice(0, 20);
+                      setPublicClassId(value);
+                      setPublicData(null);
+                      setPublicError("");
+                      if (value) writeCookieValue(HOMEWORK_CLASS_COOKIE, value);
+                      else clearCookieValue(HOMEWORK_CLASS_COOKIE);
+                    }}
+                    helperText="请输入班主任提供的数字班级 ID"
+                  />
                   <Button className="btn" type="submit" disabled={publicBusy || !publicClassId} sx={{ whiteSpace: "nowrap" }}>
                     {publicBusy ? "加载中…" : "查看近三日作业"}
                   </Button>
