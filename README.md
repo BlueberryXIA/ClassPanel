@@ -431,29 +431,33 @@ GET  /api/public/homework-share/:token      # 公开只读数据
 
 ## Windows 大屏客户端
 
-源码位于 [`client/windows/large-screen`](client/windows/large-screen)。
+Tauri 2 版本源码位于 [`client/windows/large-screen-tauri`](client/windows/large-screen-tauri)，这是新的主客户端。
 
-- Electron 客户端，启动默认全屏
+- 安装包约 **3.4 MB**，使用系统 WebView2，不再内置 Chromium
+- 启动默认全屏
 - 使用服务器地址和班级令牌登录
 - 展示全屏总览：今日作业、请假、每日提醒
+- 作业区不滚动：优先压缩行距，再缩小字体；仍放不下时切换双列
 - 顶部按钮最小化到系统托盘；托盘可恢复、检查更新或退出
-- 管理员可发送实时通知，大屏通过 WebSocket 实时接收并弹出 Windows 通知，显示在每日提醒顶部
-- 自动从登录服务器 `/client-updates` 检查并下载更新
+- 管理员发送实时通知，大屏通过 WebSocket 接收并弹出 Windows 通知
+- 从登录服务器 `/client-updates/tauri-latest.json` 检查更新
 - 支持 1080p、2K、4K 大屏字号适配
 
+安装包：
+
+[ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe](client/windows/large-screen-tauri/dist/ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe)
+
+开发运行：
+
 ```bash
-cd client/windows/large-screen
+cd client/windows/large-screen-tauri
 npm install
-npm start
+npx tauri dev
 ```
 
-Windows 安装包在 Windows 上构建：
+构建请参考 [Tauri 客户端 README](client/windows/large-screen-tauri/README.md)。Linux 交叉构建依赖 `cargo-xwin`、NSIS 和 Wine；正式 Windows 包推荐在 Windows 或 GitHub Actions Windows runner 上构建。
 
-```bash
-npm run build:win
-```
-
-将 `dist/` 内的 `ClassNest-LargeScreen-Setup-*.exe`、`latest.yml` 和 `*.blockmap` 上传到服务器 `backend/client-updates/`，客户端会从所填服务器自动更新。
+旧 Electron 版仍保留在 [`client/windows/large-screen`](client/windows/large-screen) 作为回退，不再作为主发布版本。
 
 ---
 
@@ -655,7 +659,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.28`：
+完整版本记录见应用内「开发」页；当前为 `v3.29`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

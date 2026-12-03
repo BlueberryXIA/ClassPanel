@@ -1,0 +1,27 @@
+[package]
+name = "class-nest-large-screen"
+version = "2.0.0"
+description = "班级小窝 Windows 大屏版 Tauri 客户端"
+authors = ["BlueberryXIA"]
+license = "AGPL-3.0-only"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "class_nest_large_screen_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["time"] }
+tiny_http = "0.12"
+url = "2"
+sha2 = "0.10"

@@ -94,21 +94,22 @@ button{cursor:pointer}
 .panel h2{margin:0;font-size:clamp(20px,1.35vw,52px);font-weight:900;letter-spacing:.02em}
 .panel-sub{margin-left:auto;color:#8f7b73;font-size:clamp(12px,.72vw,20px);font-weight:800;white-space:nowrap}
 
-.homework-list{flex:1;min-height:0;overflow:auto;padding:clamp(10px,.8vw,22px) clamp(14px,1.1vw,32px) clamp(16px,1.2vw,34px);scrollbar-width:thin;scrollbar-color:#e8d4c5 transparent}
+.homework-list{flex:1;min-height:0;overflow:hidden;padding:clamp(10px,.8vw,22px) clamp(14px,1.1vw,32px) clamp(16px,1.2vw,34px);scrollbar-width:none;--hw-font:1;--hw-gap:1;--hw-pad:1}
+.homework-list::-webkit-scrollbar{display:none}
 .homework-list::-webkit-scrollbar,.remind-list::-webkit-scrollbar,.leave-list::-webkit-scrollbar{width:8px;height:8px}
 .homework-list::-webkit-scrollbar-thumb,.remind-list::-webkit-scrollbar-thumb,.leave-list::-webkit-scrollbar-thumb{background:#e8d4c5;border-radius:99px}
-.subject-row{display:grid;grid-template-columns:clamp(92px,5.5vw,190px) minmax(0,1fr);gap:clamp(14px,1.1vw,36px);align-items:start;padding:clamp(10px,.8vh,20px) 0;border-bottom:1px dashed #f1e3d7}
+.subject-row{display:grid;grid-template-columns:clamp(92px,5.5vw,190px) minmax(0,1fr);gap:calc(clamp(14px,1.1vw,36px) * var(--hw-gap));align-items:start;padding:calc(clamp(10px,.8vh,20px) * var(--hw-pad)) 0;border-bottom:1px dashed #f1e3d7;break-inside:avoid}
 .subject-row:last-child{border-bottom:0}
-.subject-chip{display:flex;align-items:center;justify-content:center;min-height:clamp(52px,3.2vw,94px);border-radius:clamp(12px,.9vw,24px);background:#fdf6ef;box-shadow:inset clamp(4px,.3vw,8px) 0 0 var(--c,#ffb68f);font-size:clamp(22px,1.5vw,58px);font-weight:900;color:#5e4b46;letter-spacing:.04em;padding:8px 6px;text-align:center}
-.subject-main{display:flex;flex-direction:column;gap:clamp(6px,.5vh,12px);min-width:0}
-.hw-item{display:flex;align-items:flex-start;gap:clamp(12px,1vw,28px);padding:clamp(8px,.7vh,16px) clamp(10px,.8vw,20px);border-left:clamp(4px,.3vw,8px) solid var(--c,#ffb68f);background:linear-gradient(100deg,#fffdfa,#fffaf5);border-radius:0 clamp(8px,.6vw,14px) clamp(8px,.6vw,14px) 0}
+.subject-chip{display:flex;align-items:center;justify-content:center;min-height:calc(clamp(52px,3.2vw,94px) * max(.72,var(--hw-font)));border-radius:calc(clamp(12px,.9vw,24px) * max(.8,var(--hw-pad)));background:#fdf6ef;box-shadow:inset clamp(4px,.3vw,8px) 0 0 var(--c,#ffb68f);font-size:calc(clamp(22px,1.5vw,58px) * var(--hw-font));font-weight:900;color:#5e4b46;letter-spacing:.04em;padding:calc(8px * var(--hw-pad)) 6px;text-align:center;line-height:1.15}
+.subject-main{display:flex;flex-direction:column;gap:calc(clamp(6px,.5vh,12px) * var(--hw-gap));min-width:0}
+.hw-item{display:flex;align-items:flex-start;gap:calc(clamp(12px,1vw,28px) * var(--hw-gap));padding:calc(clamp(8px,.7vh,16px) * var(--hw-pad)) calc(clamp(10px,.8vw,20px) * var(--hw-pad));border-left:clamp(4px,.3vw,8px) solid var(--c,#ffb68f);background:linear-gradient(100deg,#fffdfa,#fffaf5);border-radius:0 clamp(8px,.6vw,14px) clamp(8px,.6vw,14px) 0;min-height:0}
 .hw-item.done{opacity:.46}
 .hw-item.done .hw-title{text-decoration:line-through;text-decoration-thickness:2px}
 .hw-body{flex:1;min-width:0}
-.hw-title{font-size:clamp(24px,1.55vw,66px);line-height:1.42;font-weight:800;color:#3f3330;overflow-wrap:anywhere}
-.hw-note{margin-top:clamp(3px,.3vh,8px);font-size:clamp(16px,.95vw,38px);line-height:1.45;color:#75635c;font-weight:600;overflow-wrap:anywhere}
-.hw-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;color:#8f5a3d;font-size:clamp(14px,.82vw,32px);font-weight:800;white-space:nowrap;padding-top:3px}
-.hw-state{color:#8b7b73;font-size:clamp(12px,.66vw,24px);font-weight:800}
+.hw-title{font-size:calc(clamp(24px,1.55vw,66px) * var(--hw-font));line-height:1.34;font-weight:800;color:#3f3330;overflow-wrap:anywhere}
+.hw-note{margin-top:calc(clamp(3px,.3vh,8px) * var(--hw-pad));font-size:calc(clamp(16px,.95vw,38px) * var(--hw-font));line-height:1.35;color:#75635c;font-weight:600;overflow-wrap:anywhere}
+.hw-meta{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:calc(6px * var(--hw-gap));color:#8f5a3d;font-size:calc(clamp(14px,.82vw,32px) * var(--hw-font));font-weight:800;white-space:nowrap;padding-top:calc(3px * var(--hw-pad));line-height:1.3}
+.hw-state{color:#8b7b73;font-size:calc(clamp(12px,.66vw,24px) * var(--hw-font));font-weight:800}
 .empty{display:grid;place-items:center;gap:8px;min-height:100%;color:#a08d85;font-size:clamp(18px,1vw,34px);font-weight:700;text-align:center;padding:30px}
 .empty .emoji{font-size:clamp(36px,2.4vw,72px)}
 
@@ -167,6 +168,16 @@ button{cursor:pointer}
 @media (max-width: 560px){
   .status-bar{display:none}
 }
+
+.homework-list.two-col{column-count:2;column-gap:calc(clamp(12px,1vw,28px) * var(--hw-gap));column-fill:balance;padding-left:clamp(10px,.8vw,20px);padding-right:clamp(10px,.8vw,20px)}
+.homework-list.two-col .subject-row{display:block;padding:calc(clamp(8px,.6vh,14px) * var(--hw-pad)) 0;border-bottom:1px dashed #f1e3d7}
+.homework-list.two-col .subject-chip{display:inline-flex;width:auto;min-height:0;padding:calc(3px * var(--hw-pad)) 10px;margin-bottom:calc(4px * var(--hw-gap));border-radius:9px;box-shadow:inset 4px 0 0 var(--c,#ffb68f);font-size:calc(clamp(16px,1.05vw,32px) * var(--hw-font));letter-spacing:.03em}
+.homework-list.two-col .subject-main{gap:calc(clamp(3px,.3vh,7px) * var(--hw-gap))}
+.homework-list.two-col .hw-item{padding:calc(clamp(4px,.35vh,8px) * var(--hw-pad)) calc(7px * var(--hw-pad));gap:calc(7px * var(--hw-gap))}
+.homework-list.two-col .hw-title{font-size:calc(clamp(18px,1.15vw,42px) * var(--hw-font));line-height:1.3}
+.homework-list.two-col .hw-note{display:none}
+.homework-list.two-col .hw-meta{font-size:calc(clamp(11px,.62vw,20px) * var(--hw-font))}
+.homework-list.two-col .hw-state{display:none}
 
 /* ============ 作业图片 ============ */
 .homework-images{flex:none;display:flex;gap:clamp(6px,.6vw,14px);height:clamp(160px,27vh,560px);padding:clamp(7px,.55vw,14px) clamp(10px,.8vw,20px);border-top:1px dashed #efe0d3;background:linear-gradient(180deg,#fffaf4,#fffdf9);overflow:hidden}

@@ -20,6 +20,8 @@ backend/data/
 
 # Windows large-screen client build output
 client/windows/large-screen/dist/
+client/windows/large-screen-tauri/dist/
+client/windows/large-screen-tauri/src-tauri/gen/
 backend/client-updates/*.exe
 backend/client-updates/*.yml
 backend/client-updates/*.blockmap

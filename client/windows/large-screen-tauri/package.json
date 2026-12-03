@@ -1,0 +1,15 @@
+{
+  "name": "class-nest-large-screen-tauri",
+  "version": "2.0.0",
+  "private": true,
+  "description": "班级小窝 Windows 大屏版 Tauri 客户端",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "build:windows": "tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0"
+  },
+  "license": "AGPL-3.0-only"
+}

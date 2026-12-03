@@ -530,6 +530,81 @@ function renderHomeworkImages(list) {
   });
 }
 
+let homeworkFitFrame = null;
+
+function scheduleHomeworkFit() {
+  if (homeworkFitFrame) cancelAnimationFrame(homeworkFitFrame);
+  homeworkFitFrame = requestAnimationFrame(() => {
+    homeworkFitFrame = null;
+    fitHomeworks();
+  });
+}
+
+function applyHomeworkScale(root, font, gap, pad, twoColumns) {
+  root.style.setProperty("--hw-font", String(font));
+  root.style.setProperty("--hw-gap", String(gap));
+  root.style.setProperty("--hw-pad", String(pad));
+  root.classList.toggle("two-col", !!twoColumns);
+  // Force layout before measuring.
+  void root.offsetHeight;
+}
+
+function homeworkOverflows(root) {
+  return root.scrollHeight > root.clientHeight + 2 || root.scrollWidth > root.clientWidth + 2;
+}
+
+/**
+ * 作业区不滚动：
+ * 1. 先压缩行距/内边距；
+ * 2. 再缩小字体；
+ * 3. 仍放不下时切换双列；
+ * 4. 双列下再次按行距、字体压缩，直到找到可完整显示的级别。
+ */
+function fitHomeworks() {
+  const root = $("homeworkList");
+  if (!root || root.querySelector(".empty")) {
+    if (root) {
+      root.classList.remove("two-col");
+      root.style.removeProperty("--hw-font");
+      root.style.removeProperty("--hw-gap");
+      root.style.removeProperty("--hw-pad");
+    }
+    return;
+  }
+  root.style.visibility = "hidden";
+  root.classList.remove("two-col");
+  root.style.removeProperty("--hw-font");
+  root.style.removeProperty("--hw-gap");
+  root.style.removeProperty("--hw-pad");
+
+  const spacingLevels = [1, 0.82, 0.68, 0.56];
+  const singleFontLevels = [1, 0.95, 0.9, 0.85, 0.8];
+  const twoColumnFontLevels = [1, 0.95, 0.9, 0.85, 0.8, 0.76, 0.72, 0.68];
+  const twoColumnSpacingLevels = [0.82, 0.68, 0.56];
+
+  // 单列：优先保持字号，只压缩行距和内边距。
+  for (const spacing of spacingLevels) {
+    applyHomeworkScale(root, 1, spacing, spacing, false);
+    if (!homeworkOverflows(root)) { root.style.visibility = ""; return; }
+  }
+  // 单列：行距已经压到最小，再逐步缩小字体。
+  for (const font of singleFontLevels.slice(1)) {
+    applyHomeworkScale(root, font, spacingLevels[spacingLevels.length - 1], spacingLevels[spacingLevels.length - 1], false);
+    if (!homeworkOverflows(root)) { root.style.visibility = ""; return; }
+  }
+  // 双列：先尝试更大字号，利用横向空间；再压缩行距和字体。
+  for (const font of twoColumnFontLevels) {
+    for (const spacing of twoColumnSpacingLevels) {
+      applyHomeworkScale(root, font, spacing, spacing, true);
+      if (!homeworkOverflows(root)) { root.style.visibility = ""; return; }
+    }
+  }
+  // 极端情况下保留最小的双列布局，不恢复滚动。
+  applyHomeworkScale(root, twoColumnFontLevels[twoColumnFontLevels.length - 1], 0.48, 0.48, true);
+  root.style.visibility = "";
+  root.dataset.hwOverflow = "true";
+}
+
 function renderHomeworks() {
   const root = $("homeworkList");
   root.replaceChildren();
@@ -574,6 +649,8 @@ function renderHomeworks() {
     root.append(row);
   });
   renderHomeworkImages(list);
+  root.dataset.hwOverflow = "";
+  scheduleHomeworkFit();
 }
 
 function renderLeaves() {
@@ -658,6 +735,8 @@ function handleUpdateStatus(status) {
   else if (status.state === "downloaded") text.textContent = "新版本 " + (status.version || "") + " 已下载，退出时自动安装";
   else if (status.state === "error") text.textContent = "自动更新失败：" + (status.message || "未知错误");
 }
+
+window.addEventListener("resize", scheduleHomeworkFit);
 
 async function init() {
   tickClock();

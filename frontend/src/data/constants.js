@@ -108,6 +108,13 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-03", ver:"v3.29", title:"Tauri 重做大屏客户端", items:[
+"新增 Tauri 2 大屏客户端，安装包约 3.4MB，不再内置 Chromium。",
+"迁移全屏登录、服务器/令牌、托盘、通知、课表 API、实时 WebSocket 和更新检查。",
+"大屏作业区改为不滚动自适应：先压缩行距，再缩小字体，仍放不下则双列。",
+"新增 tauri-latest.json 更新源，安装包由服务器分发。",
+"Electron 客户端保留为旧版回退，Tauri 作为后续主大屏客户端。"
+]},
 { date:"2026-12-02", ver:"v3.28", title:"总览图改为后台渲染 JPEG", items:[
 "移除浏览器 html2canvas 截图，总览图改由后端读取班级数据后渲染。",
 "后端使用 SVG 排版并由 resvg 栅格化，jpeg-js 输出 JPEG。",

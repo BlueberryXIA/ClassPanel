@@ -1,0 +1,6 @@
+{
+  "version": "2.0.0",
+  "url": "/client-updates/ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe",
+  "sha256": "16979ae443c8bfe037992898729b80c163a028ee34bdbd0221ab21233a3ce99f",
+  "notes": "班级小窝大屏 Tauri 2.0.0：更小的安装包、自适应不滚动作业布局、托盘与通知支持。"
+}

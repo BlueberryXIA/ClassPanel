@@ -1,0 +1,7 @@
+node_modules/
+.cargo-home/
+.cache/
+.tools/
+.wine/
+.npm-cache/
+src-tauri/target/

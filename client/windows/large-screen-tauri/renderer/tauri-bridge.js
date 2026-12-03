@@ -1,0 +1,28 @@
+/* Tauri bridge: keeps the existing renderer API compatible. */
+(function () {
+  const tauri = window.__TAURI__;
+  if (!tauri || !tauri.core || !tauri.core.invoke) {
+    window.classNest = null;
+    return;
+  }
+  const invoke = tauri.core.invoke;
+  const listen = tauri.event && tauri.event.listen;
+  window.classNest = {
+    getConfig: () => invoke("get_config"),
+    saveConfig: (payload) => invoke("save_config", { server: payload && payload.server, token: payload && payload.token }),
+    clearConfig: () => invoke("clear_config"),
+    apiRequest: (payload) => invoke("api_request", { payload }),
+    publishTimetable: (payload) => invoke("publish_timetable", { payload }),
+    clearTimetable: () => invoke("clear_timetable"),
+    showNotification: (payload) => invoke("show_notification", { payload }),
+    minimizeToTray: () => invoke("minimize_to_tray"),
+    showWindow: () => invoke("show_window"),
+    quit: () => invoke("quit_app"),
+    checkUpdates: () => invoke("check_updates"),
+    installUpdate: () => invoke("install_update"),
+    onUpdateStatus: (callback) => {
+      if (!listen) return Promise.resolve(() => {});
+      return listen("update-status", (event) => callback(event.payload));
+    }
+  };
+})();
