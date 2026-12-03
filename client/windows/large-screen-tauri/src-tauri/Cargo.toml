@@ -1,6 +1,6 @@
 [package]
 name = "class-nest-large-screen"
-version = "2.0.0"
+version = "2.0.1"
 description = "班级小窝 Windows 大屏版 Tauri 客户端"
 authors = ["BlueberryXIA"]
 license = "AGPL-3.0-only"

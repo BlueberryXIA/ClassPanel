@@ -9,6 +9,7 @@
 - 登录前用户协议确认
 - 系统托盘：显示/隐藏、检查更新、退出
 - Windows 通知、实时 WebSocket 通知
+- 上课/午休期间通知只显示在通知栏，下一段课间或午休结束后再弹 Windows 通知
 - 本地课表 API：`http://127.0.0.1:32123/timetable`
 - 总览作业区不滚动：先压缩行距，再缩小字体；仍放不下时切换双列
 - 更新检查通过服务器 `/client-updates/tauri-latest.json`
@@ -48,7 +49,7 @@ npx tauri build
 产物：
 
 ```text
-src-tauri/target/release/bundle/nsis/班级小窝大屏_2.0.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/班级小窝大屏_2.0.1_x64-setup.exe
 ```
 
 Linux 交叉构建使用 `cargo-xwin`：
@@ -66,7 +67,7 @@ npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc
 
 ```text
 backend/client-updates/tauri-latest.json
-backend/client-updates/ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe
+backend/client-updates/ClassNest-LargeScreen-Tauri-Setup-2.0.1.exe
 ```
 
 `tauri-latest.json` 包含版本、下载地址和 SHA-256。客户端从登录服务器检查并下载安装包。

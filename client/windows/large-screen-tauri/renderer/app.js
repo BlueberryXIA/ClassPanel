@@ -25,6 +25,8 @@ const state = {
   notificationsInitialized: false,
   dismissedNotifications: new Set(),
   notifiedNotifications: new Set(),
+  pendingNotifications: [],
+  notificationTimer: null,
   lastSync: 0,
   lastError: "",
   updateStatus: null
@@ -119,10 +121,102 @@ function saveIdSet(kind, values) {
 function initNotificationState() {
   state.dismissedNotifications = loadIdSet("dismissed_notifications");
   state.notifiedNotifications = loadIdSet("notified_notifications");
+  state.pendingNotifications = loadPendingNotifications();
   const list = state.payload && Array.isArray(state.payload.notifications) ? state.payload.notifications : [];
   list.forEach((n) => { if (n && n.id) state.notifiedNotifications.add(n.id); });
   saveIdSet("notified_notifications", state.notifiedNotifications);
   state.notificationsInitialized = true;
+  schedulePendingNotifications();
+}
+
+function loadPendingNotifications() {
+  try {
+    const raw = localStorage.getItem(notificationStorageKey("pending_notifications"));
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((item) => item && item.id) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function savePendingNotifications() {
+  try {
+    localStorage.setItem(notificationStorageKey("pending_notifications"), JSON.stringify(state.pendingNotifications.slice(-100)));
+  } catch (_) { /* ignore */ }
+}
+
+function isQuietTimetableKind(kind) {
+  return kind === "course" || kind === "selfstudy" || kind === "lunch";
+}
+
+function currentTimetableQuiet() {
+  if (!state.payload) return { quiet: false };
+  const now = new Date();
+  const jsDay = now.getDay();
+  const weekday = jsDay === 0 ? 7 : jsDay;
+  const week = buildWeek(state.payload);
+  const day = week.find((item) => item.weekday === weekday);
+  if (!day || !day.slots.length) return { quiet: false };
+  const minutes = now.getHours() * 60 + now.getMinutes() + now.getSeconds() / 60;
+  const slot = day.slots.find((item) => {
+    const start = timeToMinutes(item.start);
+    const end = timeToMinutes(item.end);
+    return start < end && minutes >= start && minutes < end;
+  });
+  if (!slot || !isQuietTimetableKind(slot.kind)) return { quiet: false };
+  const end = timeToMinutes(slot.end);
+  return { quiet: true, untilMinutes: end, currentMinutes: minutes, slot };
+}
+
+function clearNotificationTimer() {
+  if (state.notificationTimer) clearTimeout(state.notificationTimer);
+  state.notificationTimer = null;
+}
+
+function flushPendingNotifications() {
+  if (!state.notificationsInitialized) return;
+  const current = state.payload && Array.isArray(state.payload.notifications) ? state.payload.notifications : [];
+  const ids = new Set(current.map((item) => item && item.id).filter(Boolean));
+  const pending = state.pendingNotifications.filter((item) => ids.has(item.id) && !state.dismissedNotifications.has(item.id));
+  state.pendingNotifications = [];
+  savePendingNotifications();
+  clearNotificationTimer();
+  if (!desktop || typeof desktop.showNotification !== "function") return;
+  pending.forEach((item) => {
+    desktop.showNotification({
+      title: item.title || "通知",
+      body: item.body || "",
+      id: item.id
+    }).catch(() => {});
+  });
+}
+
+function schedulePendingNotifications() {
+  clearNotificationTimer();
+  if (!state.notificationsInitialized || !state.pendingNotifications.length) return;
+  const status = currentTimetableQuiet();
+  if (!status.quiet) {
+    flushPendingNotifications();
+    return;
+  }
+  const remaining = (status.untilMinutes - status.currentMinutes) * 60 * 1000;
+  state.notificationTimer = setTimeout(() => {
+    state.notificationTimer = null;
+    schedulePendingNotifications();
+  }, Math.max(1000, remaining + 350));
+}
+
+function queueNotificationForLater(notice) {
+  if (!notice || !notice.id) return;
+  if (state.pendingNotifications.some((item) => item.id === notice.id)) return;
+  state.pendingNotifications.push({
+    id: notice.id,
+    title: notice.title || "通知",
+    body: notice.content || "",
+    queuedAt: Date.now()
+  });
+  savePendingNotifications();
+  schedulePendingNotifications();
 }
 
 function notifyNewNotifications() {
@@ -136,7 +230,10 @@ function notifyNewNotifications() {
     if (!n || !n.id || state.notifiedNotifications.has(n.id)) return;
     state.notifiedNotifications.add(n.id);
     changed = true;
-    if (!state.dismissedNotifications.has(n.id) && desktop && typeof desktop.showNotification === "function") {
+    if (state.dismissedNotifications.has(n.id)) return;
+    if (currentTimetableQuiet().quiet) {
+      queueNotificationForLater(n);
+    } else if (desktop && typeof desktop.showNotification === "function") {
       desktop.showNotification({ title: n.title || "通知", body: n.content || "", id: n.id }).catch(() => {});
     }
   });
@@ -704,6 +801,7 @@ function render() {
   renderLeaves();
   renderNotifications();
   renderReminders();
+  schedulePendingNotifications();
 }
 
 function tickClock() {
@@ -783,6 +881,8 @@ $("switchBtn").addEventListener("click", () => {
   state.payload = null;
   state.schoolName = "";
   state.notificationsInitialized = false;
+  state.pendingNotifications = [];
+  clearNotificationTimer();
   if (desktop) desktop.clearTimetable();
   showLogin();
 });

@@ -439,13 +439,14 @@ Tauri 2 版本源码位于 [`client/windows/large-screen-tauri`](client/windows/
 - 展示全屏总览：今日作业、请假、每日提醒
 - 作业区不滚动：优先压缩行距，再缩小字体；仍放不下时切换双列
 - 顶部按钮最小化到系统托盘；托盘可恢复、检查更新或退出
-- 管理员发送实时通知，大屏通过 WebSocket 接收并弹出 Windows 通知
+- 管理员发送实时通知，大屏通过 WebSocket 接收
+- 上课时间和午休时间只在大屏通知栏显示，不弹 Windows 通知；下课后/午休结束后再补弹
 - 从登录服务器 `/client-updates/tauri-latest.json` 检查更新
 - 支持 1080p、2K、4K 大屏字号适配
 
 安装包：
 
-[ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe](client/windows/large-screen-tauri/dist/ClassNest-LargeScreen-Tauri-Setup-2.0.0.exe)
+[ClassNest-LargeScreen-Tauri-Setup-2.0.1.exe](client/windows/large-screen-tauri/dist/ClassNest-LargeScreen-Tauri-Setup-2.0.1.exe)
 
 开发运行：
 
@@ -659,7 +660,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.29`：
+完整版本记录见应用内「开发」页；当前为 `v3.30`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。

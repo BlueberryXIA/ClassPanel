@@ -108,6 +108,13 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-03", ver:"v3.30", title:"课内通知静默补弹", items:[
+"大屏收到实时通知时检测当前课程表时段。",
+"上课、自习和午休期间只新增通知栏显示，不弹 Windows 通知。",
+"到达下一段课间或其他非上课/非午休时间后，再统一补弹待处理通知。",
+"待弹通知持久化到本机，客户端重启后仍会在合适时间补弹。",
+"Tauri 客户端升级到 2.0.1。"
+]},
 { date:"2026-12-03", ver:"v3.29", title:"Tauri 重做大屏客户端", items:[
 "新增 Tauri 2 大屏客户端，安装包约 3.4MB，不再内置 Chromium。",
 "迁移全屏登录、服务器/令牌、托盘、通知、课表 API、实时 WebSocket 和更新检查。",
