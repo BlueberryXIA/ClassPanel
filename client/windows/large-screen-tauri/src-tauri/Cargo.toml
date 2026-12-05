@@ -25,5 +25,7 @@ tokio = { version = "1", features = ["time"] }
 tiny_http = "0.12"
 url = "2"
 sha2 = "0.10"
+hmac = "0.12"
+httpdate = "1.0"
 rfd = "0.15"
 base64 = "0.22"
