@@ -680,3 +680,47 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 - 提高次要文字、空状态、提示语和表单占位符对比度，改善浅色背景下的可读性。
 - 新增自定义课程表：多模板、每周模板分配、科目与授课老师、每日课程选择；课间/午休仅到达时段时显示。
 - 新增班级多账号体系：主账号、普通管理员、普通账号，主账号保护与账号管理。
+
+### 本地 MySQL 开机自启
+
+项目自带的 Local MySQL 不是系统 MariaDB，服务器重启后不会自动启动。可以安装 unit：
+
+```bash
+sudo cp backend/deploy/classpanel-mysql.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now classpanel-mysql.service
+```
+
+如果服务器用户名或项目路径不同，请先修改 unit 里的 `User`、`WorkingDirectory`、`PIDFile`、`ExecStart`、`ExecStop`。
+
+查看状态：
+
+```bash
+systemctl status classpanel-mysql.service
+cd backend && npm run mysql:status
+```
+
+如果是 `Access denied`，先确认 `.env` 与账号是否一致：
+
+```bash
+cd backend
+set -a; . ./.env; set +a
+.mysql/dist/mysql-8.4.5-linux-glibc2.28-x86_64-minimal/bin/mysql \
+  --no-defaults -h127.0.0.1 -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" \
+  -e "SELECT 1"
+```
+
+需要重置本地账号时，用 socket 以 root 登录：
+
+```bash
+cd backend
+set -a; . ./.env; set +a
+.mysql/dist/mysql-8.4.5-linux-glibc2.28-x86_64-minimal/bin/mysql \
+  --no-defaults --protocol=socket --socket=.mysql/run/mysql.sock -uroot <<SQL
+ALTER USER '$DB_USER'@'127.0.0.1' IDENTIFIED BY '$DB_PASSWORD';
+ALTER USER '$DB_USER'@'localhost' IDENTIFIED BY '$DB_PASSWORD';
+GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON \`$DB_NAME\`.* TO '$DB_USER'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+```

@@ -11,11 +11,18 @@ fi
 
 if [ -f "$PID_FILE" ]; then
   PID="$(cat "$PID_FILE" 2>/dev/null || true)"
-  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+  # PID 可能被系统复用；必须确认它确实是本项目 mysqld，不能只看 kill -0。
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null && tr '\0' ' ' < "/proc/$PID/cmdline" 2>/dev/null | grep -Fq "$BASE_DIR/bin/mysqld"; then
     echo "[mysql:start] 已在运行（PID $PID，127.0.0.1:${DB_PORT}）"
     exit 0
   fi
+  echo "[mysql:start] 清理失效 PID $PID"
   rm -f "$PID_FILE"
+fi
+
+# 上一次异常退出可能留下 socket；确认没有本项目 mysqld 后再清理。
+if [ -S "$SOCKET" ]; then
+  rm -f "$SOCKET" "$SOCKET.lock"
 fi
 
 mkdir -p "$RUN_DIR"
