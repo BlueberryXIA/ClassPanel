@@ -17,6 +17,7 @@ use tauri::{
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, State, WindowEvent,
 };
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use sha2::{Digest, Sha256};
 use tauri_plugin_notification::NotificationExt;
 use tiny_http::{Header, Response, Server};
@@ -191,6 +192,60 @@ fn json_response(status: u16, value: Value) -> Response<std::io::Cursor<Vec<u8>>
         .with_header(Header::from_bytes("Content-Type", "application/json; charset=utf-8").unwrap())
         .with_header(Header::from_bytes("Cache-Control", "no-store").unwrap())
         .with_header(Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap())
+}
+
+#[derive(Serialize)]
+struct NativeFile {
+    path: String,
+    name: String,
+    data: String,
+}
+
+#[tauri::command]
+async fn open_file_dialog() -> Result<Option<NativeFile>, String> {
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .add_filter("文档与图片", &["pdf", "docx", "pptx", "doc", "ppt", "png", "jpg", "jpeg", "webp", "bmp", "gif"])
+            .pick_file()
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    let Some(path) = result else { return Ok(None); };
+    let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+    let name = path.file_name().and_then(|value| value.to_str()).unwrap_or("未命名文件").to_string();
+    Ok(Some(NativeFile {
+        path: path.to_string_lossy().to_string(),
+        name,
+        data: BASE64.encode(bytes),
+    }))
+}
+
+#[tauri::command]
+async fn save_file_dialog(suggested_name: String, data: String, filter_name: Option<String>, extensions: Option<Vec<String>>) -> Result<Option<String>, String> {
+    let bytes = BASE64.decode(&data).map_err(|error| error.to_string())?;
+    let mut dialog = rfd::FileDialog::new().set_file_name(&suggested_name);
+    if let Some(name) = filter_name.as_deref() {
+        let refs = extensions.unwrap_or_default();
+        let list: Vec<&str> = refs.iter().map(String::as_str).collect();
+        if !list.is_empty() {
+            dialog = dialog.add_filter(name, &list);
+        }
+    }
+    let result = tauri::async_runtime::spawn_blocking(move || dialog.save_file()).await.map_err(|error| error.to_string())?;
+    let Some(path) = result else { return Ok(None); };
+    fs::write(&path, bytes).map_err(|error| error.to_string())?;
+    Ok(Some(path.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+fn write_file_path(path: String, data: String) -> Result<bool, String> {
+    let target = PathBuf::from(path);
+    if target.as_os_str().is_empty() {
+        return Err("文件路径为空".to_string());
+    }
+    let bytes = BASE64.decode(&data).map_err(|error| error.to_string())?;
+    fs::write(&target, bytes).map_err(|error| error.to_string())?;
+    Ok(true)
 }
 
 #[tauri::command]
@@ -547,7 +602,10 @@ pub fn run() {
             show_window,
             quit_app,
             check_updates,
-            install_update
+            install_update,
+            open_file_dialog,
+            save_file_dialog,
+            write_file_path
         ])
         .run(tauri::generate_context!())
         .expect("error while running class nest large screen");

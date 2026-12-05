@@ -2,13 +2,58 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws: wss:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>班级小窝大屏</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <section id="login" class="login-screen">
+  <section id="whiteboard" class="whiteboard-screen">
+    <canvas id="whiteboardCanvas" aria-label="无限白板"></canvas>
+    <div class="wb-hint" id="wbHint">
+      <b>无限白板</b>
+      <span>笔直接书写 · 右键/中键拖动画布 · 双指平移</span>
+    </div>
+    <div id="wbDocViewer" class="wb-doc-viewer" hidden>
+      <div class="wb-doc-topbar">
+        <button id="wbDocClose" class="wb-doc-back" type="button">返回白板</button>
+        <span id="wbDocTitle" class="wb-doc-title">文档</span>
+        <button id="wbDocAnnotate" class="wb-doc-annotate on" type="button">批注</button>
+        <button id="wbDocSave" class="wb-doc-save" type="button">保存</button>
+        <span id="wbDocMeta" class="wb-doc-meta"></span>
+      </div>
+      <div id="wbDocScroller" class="wb-doc-scroller" tabindex="0">
+        <div id="wbDocStage" class="wb-doc-stage"></div>
+      </div>
+    </div>
+    <div id="wbPopover" class="wb-popover" hidden></div>
+    <div class="wb-bottom">
+      <div class="wb-left">
+        <button id="wbMore" class="wb-btn" type="button">更多</button>
+        <button id="wbHome" class="wb-btn wb-home" type="button">小窝</button>
+        <button id="wbMinimize" class="wb-btn" type="button">最小化</button>
+      </div>
+      <div class="wb-center">
+        <button class="wb-btn" data-wb-panel="fixed" type="button">固定</button>
+        <button class="wb-btn" data-wb-panel="pen" type="button">画笔</button>
+        <button class="wb-btn" data-wb-panel="eraser" type="button">擦除</button>
+        <button class="wb-btn" data-wb-panel="shape" type="button">图形</button>
+        <button class="wb-btn" data-wb-panel="zoom" type="button">缩放</button>
+        <button class="wb-btn" data-wb-panel="tools" type="button">工具</button>
+      </div>
+      <div class="wb-right">
+        <button id="wbSave" class="wb-btn" type="button">保存</button>
+        <button id="wbOpenFile" class="wb-btn" type="button">打开文件</button>
+        <button id="wbList" class="wb-btn" type="button">列表</button>
+        <button id="wbPrev" class="wb-btn" type="button">上一页</button>
+        <button id="wbToc" class="wb-btn" type="button">目录</button>
+        <button id="wbNext" class="wb-btn" type="button">下一页</button>
+      </div>
+    </div>
+    <input id="wbFileInput" type="file" accept=".pdf,.docx,.doc,.pptx,.ppt,image/*" hidden>
+  </section>
+
+  <section id="login" class="login-screen whiteboard-login" hidden>
     <div class="login-glow"></div>
     <form id="loginForm" class="login-card" autocomplete="off">
       <img class="login-logo" src="./assets/icon.png" alt="班级小窝">
@@ -27,7 +72,7 @@
         <span>我已阅读并同意 <button id="agreeOpen" class="agreement-link" type="button">《用户协议》</button>，理解本项目为开源项目、含 AI 辅助代码，需自行评估风险，并承诺不填写敏感个人隐私、使用独立密码。</span>
       </label>
       <p id="loginError" class="error"></p>
-      <button id="loginBtn" class="primary" type="submit">进入全屏总览</button>
+      <button id="loginBtn" class="primary" type="submit">进入班级小窝</button>
       <p class="login-note">令牌由班级管理员通过后端控制台生成，仅用于班级电脑大屏。</p>
       <p id="appVersion" class="version"></p>
     </form>
@@ -78,21 +123,11 @@
     </header>
 
     <main class="overview">
-      <section class="panel homework-panel">
-        <header class="panel-head">
-          <span class="panel-ico">📚</span>
-          <h2>每日作业</h2>
-          <span id="homeworkCount" class="panel-sub"></span>
-        </header>
-        <div id="homeworkList" class="homework-list"></div>
-        <div id="homeworkImages" class="homework-images" hidden></div>
-      </section>
-
       <aside class="side">
         <section class="panel leave-panel">
           <header class="panel-head">
             <span class="panel-ico">🌿</span>
-            <h2>请假</h2>
+            <h2>班级人数</h2>
             <span class="panel-sub">今日</span>
           </header>
           <div class="stats">
@@ -106,17 +141,28 @@
         <section class="panel remind-panel">
           <header class="panel-head">
             <span class="panel-ico">🔔</span>
-            <h2>每日提醒</h2>
-            <span class="panel-sub">进行中</span>
+            <h2>通知</h2>
+            <span class="panel-sub">提醒</span>
           </header>
           <div id="notificationList" class="notification-list"></div>
           <div id="remindList" class="remind-list"></div>
         </section>
       </aside>
+
+      <section class="panel homework-panel">
+        <header class="panel-head">
+          <span class="panel-ico">📚</span>
+          <h2>每日作业</h2>
+          <span id="homeworkCount" class="panel-sub"></span>
+        </header>
+        <div id="homeworkList" class="homework-list"></div>
+        <div id="homeworkImages" class="homework-images" hidden></div>
+      </section>
     </main>
 
     <div id="statusBar" class="status-bar"></div>
-    <div class="floating-actions" role="group" aria-label="大屏控制">
+    <div class="display-actions" role="group" aria-label="大屏控制">
+      <button id="backBtn" class="ghost" type="button">返回白板</button>
       <button id="minimizeBtn" class="ghost" type="button">最小化到托盘</button>
       <button id="switchBtn" class="ghost" type="button">切换班级</button>
     </div>
@@ -126,6 +172,10 @@
     </div>
   </section>
 
+  <script src="./vendor/jszip.min.js"></script>
+  <script src="./vendor/docx-preview.min.js"></script>
+  <script src="./vendor/pptx-viewer.umd.js"></script>
+  <script src="./vendor/pdf-lib.min.js"></script>
   <script src="./tauri-bridge.js"></script>
   <script src="./app.js"></script>
 </body>

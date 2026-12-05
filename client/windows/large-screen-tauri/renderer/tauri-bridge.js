@@ -20,6 +20,9 @@
     quit: () => invoke("quit_app"),
     checkUpdates: () => invoke("check_updates"),
     installUpdate: () => invoke("install_update"),
+    openFile: () => invoke("open_file_dialog"),
+    saveFile: (payload) => invoke("save_file_dialog", payload),
+    writeFilePath: (payload) => invoke("write_file_path", payload),
     onUpdateStatus: (callback) => {
       if (!listen) return Promise.resolve(() => {});
       return listen("update-status", (event) => callback(event.payload));

@@ -1,6 +1,6 @@
 {
   "name": "class-nest-large-screen-tauri",
-  "version": "2.0.1",
+  "version": "2.3.0",
   "private": true,
   "description": "班级小窝 Windows 大屏版 Tauri 客户端",
   "scripts": {
@@ -11,5 +11,12 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.9.0"
   },
-  "license": "AGPL-3.0-only"
+  "license": "AGPL-3.0-only",
+  "dependencies": {
+    "docx-preview": "^0.4.1",
+    "jszip": "^3.10.2",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38",
+    "pptx-viewer": "^0.2.2"
+  }
 }

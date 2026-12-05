@@ -32,6 +32,61 @@ const state = {
   updateStatus: null
 };
 
+const whiteboard = {
+  canvas: null,
+  ctx: null,
+  dpr: 1,
+  ops: [],
+  redo: [],
+  tool: "pen",
+  color: "#3f3330",
+  width: 6,
+  shape: "line",
+  fixed: false,
+  view: { x: 0, y: 0, scale: 1 },
+  drawing: null,
+  panning: null,
+  pointerId: null,
+  pointers: new Map(),
+  gesture: null
+};
+
+const documentView = {
+  files: [],
+  activeId: null,
+  zoom: 1,
+  baseZoom: 1,
+  type: "",
+  pageEls: [],
+  pageCount: 0,
+  pageIndex: 0,
+  imageEl: null,
+  imageX: 0,
+  imageY: 0,
+  imageScale: 1,
+  pointers: new Map(),
+  gesture: null,
+  loading: false,
+  annotationMode: true,
+  annotationColor: "#e5483f",
+  annotationWidth: 4,
+  inkPages: [],
+  pdfObserver: null
+};
+
+const WB_BACKGROUNDS = {
+  white: { label: "白色", color: "#fbfaf5", grid: "#ddd6c8" },
+  gray: { label: "灰色", color: "#d8dad5", grid: "#bcc0b9" },
+  black: { label: "黑色", color: "#0b0e0d", grid: "#242b27" },
+  green: { label: "黑绿色", color: "#15372c", grid: "#2b5849" }
+};
+let whiteboardBackgroundKey = "green";
+try {
+  const savedBackground = localStorage.getItem("classnest_whiteboard_background");
+  if (savedBackground && WB_BACKGROUNDS[savedBackground]) whiteboardBackgroundKey = savedBackground;
+} catch (_) { /* ignore */ }
+let pdfjsPromise = null;
+
 function normalizeServer(value) {
   let raw = String(value || "").trim();
   if (!raw) return "";
@@ -84,18 +139,29 @@ function setConnection(ok, text) {
   el.querySelector("span").textContent = text;
 }
 
+function showWhiteboard() {
+  closeWbPanel();
+  if ($("whiteboard")) $("whiteboard").hidden = false;
+  if ($("display")) $("display").hidden = true;
+  if ($("login")) $("login").hidden = true;
+  setTimeout(() => resizeWhiteboard(), 20);
+}
+
 function showLogin() {
-  stopRealtime();
-  $("display").hidden = true;
-  $("login").hidden = false;
+  closeWbPanel();
+  if ($("whiteboard")) $("whiteboard").hidden = false;
+  if ($("display")) $("display").hidden = true;
+  if ($("login")) $("login").hidden = false;
   $("server").value = state.server || $("server").value;
   $("token").value = state.accessToken || $("token").value;
-  setBusy($("loginBtn"), false, "进入全屏总览");
+  setBusy($("loginBtn"), false, "进入班级小窝");
 }
 
 function showDisplay() {
-  $("login").hidden = true;
-  $("display").hidden = false;
+  closeWbPanel();
+  if ($("whiteboard")) $("whiteboard").hidden = true;
+  if ($("login")) $("login").hidden = true;
+  if ($("display")) $("display").hidden = false;
 }
 
 function notificationStorageKey(kind) {
@@ -343,7 +409,7 @@ async function loginWithToken({ silent = false } = {}) {
     if (!silent) showLogin();
     return false;
   } finally {
-    setBusy($("loginBtn"), false, "进入全屏总览");
+    setBusy($("loginBtn"), false, "进入班级小窝");
   }
 }
 
@@ -834,11 +900,1443 @@ function handleUpdateStatus(status) {
   else if (status.state === "error") text.textContent = "自动更新失败：" + (status.message || "未知错误");
 }
 
+/* ============ 无限白板 ============ */
+const WB_COLORS = ["#ffffff", "#e5483f", "#e39a3b", "#4f9d7a", "#5b8fd0", "#8b6fc7", "#3f3330"];
+const WB_SHAPES = [["line", "直线"], ["rect", "矩形"], ["ellipse", "椭圆"], ["arrow", "箭头"]];
+
+function wbPoint(event) {
+  const canvas = whiteboard.canvas;
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left - whiteboard.view.x) / whiteboard.view.scale,
+    y: (event.clientY - rect.top - whiteboard.view.y) / whiteboard.view.scale
+  };
+}
+
+function wbDrawStroke(ctx, op) {
+  if (!op || !op.points || !op.points.length) return;
+  ctx.save();
+  if (op.type === "eraser") ctx.globalCompositeOperation = "destination-out";
+  ctx.strokeStyle = op.type === "eraser" ? "rgba(0,0,0,1)" : op.color;
+  ctx.fillStyle = op.color;
+  ctx.lineWidth = op.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  if (op.points.length === 1) {
+    ctx.arc(op.points[0].x, op.points[0].y, op.width / 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.moveTo(op.points[0].x, op.points[0].y);
+    for (let i = 1; i < op.points.length; i += 1) ctx.lineTo(op.points[i].x, op.points[i].y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function wbDrawShape(ctx, op) {
+  if (!op) return;
+  ctx.save();
+  ctx.strokeStyle = op.color;
+  ctx.fillStyle = op.color;
+  ctx.lineWidth = op.width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  const x1 = op.x1;
+  const y1 = op.y1;
+  const x2 = op.x2;
+  const y2 = op.y2;
+  if (op.shape === "rect") {
+    ctx.strokeRect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+  } else if (op.shape === "ellipse") {
+    ctx.beginPath();
+    ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    if (op.shape === "arrow") {
+      const angle = Math.atan2(y2 - y1, x2 - x1);
+      const size = Math.max(12, op.width * 2.2);
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - size * Math.cos(angle - Math.PI / 6), y2 - size * Math.sin(angle - Math.PI / 6));
+      ctx.lineTo(x2 - size * Math.cos(angle + Math.PI / 6), y2 - size * Math.sin(angle + Math.PI / 6));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+function wbRender() {
+  const canvas = whiteboard.canvas;
+  const ctx = whiteboard.ctx;
+  if (!canvas || !ctx) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(whiteboard.dpr * whiteboard.view.scale, 0, 0, whiteboard.dpr * whiteboard.view.scale, whiteboard.dpr * whiteboard.view.x, whiteboard.dpr * whiteboard.view.y);
+  whiteboard.ops.forEach((op) => {
+    if (op.type === "pen" || op.type === "eraser") wbDrawStroke(ctx, op);
+    else if (op.type === "shape") wbDrawShape(ctx, op);
+    else if (op.type === "image" && op.image) ctx.drawImage(op.image, op.x, op.y, op.w, op.h);
+  });
+  if (whiteboard.drawing) {
+    if (whiteboard.drawing.type === "pen" || whiteboard.drawing.type === "eraser") wbDrawStroke(ctx, whiteboard.drawing);
+    else if (whiteboard.drawing.type === "shape") wbDrawShape(ctx, whiteboard.drawing);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+function resizeWhiteboard() {
+  const canvas = whiteboard.canvas;
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  whiteboard.dpr = Math.max(1, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(rect.width * whiteboard.dpr));
+  canvas.height = Math.max(1, Math.round(rect.height * whiteboard.dpr));
+  whiteboard.ctx = canvas.getContext("2d");
+  wbRender();
+}
+
+function wbSetTool(tool) {
+  whiteboard.tool = tool;
+  if (activeDocument() && (tool === "pen" || tool === "eraser")) {
+    documentView.annotationMode = true;
+    $("wbDocAnnotate").classList.add("on");
+    documentView.inkPages.forEach((ink) => { if (ink) ink.canvas.style.pointerEvents = "auto"; });
+  }
+  whiteboard.drawing = null;
+  const center = document.querySelector(".wb-center");
+  if (!center) return;
+  center.querySelectorAll(".wb-btn").forEach((button) => button.classList.toggle("on", button.dataset.wbPanel === tool));
+  const canvas = whiteboard.canvas;
+  if (canvas) canvas.style.cursor = tool === "eraser" ? "cell" : tool === "shape" ? "crosshair" : "crosshair";
+}
+
+function wbUndo() {
+  if (!whiteboard.ops.length) return;
+  whiteboard.redo.push(whiteboard.ops.pop());
+  wbRender();
+}
+function wbRedo() {
+  if (!whiteboard.redo.length) return;
+  whiteboard.ops.push(whiteboard.redo.pop());
+  wbRender();
+}
+function wbClear() {
+  if (!whiteboard.ops.length) return;
+  if (!window.confirm("清空当前无限白板上的全部笔迹吗？")) return;
+  whiteboard.ops = [];
+  whiteboard.redo = [];
+  wbRender();
+}
+
+function wbExport() {
+  const source = whiteboard.canvas;
+  if (!source) return;
+  const out = document.createElement("canvas");
+  out.width = source.width;
+  out.height = source.height;
+  const ctx = out.getContext("2d");
+  ctx.fillStyle = "#fbfaf5";
+  ctx.fillRect(0, 0, out.width, out.height);
+  ctx.drawImage(source, 0, 0);
+  const a = document.createElement("a");
+  a.download = "无限白板_" + todayStr() + ".png";
+  a.href = out.toDataURL("image/png");
+  a.click();
+}
+
+function wbImportFile(file) {
+  if (!file) return;
+  if (!/^image\//.test(file.type || "")) {
+    openWbPanelMessage("打开文件", "初版暂支持图片导入。PDF 阅读和批注会在后续版本加入。");
+    return;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    const image = new Image();
+    image.onload = () => {
+      const rect = whiteboard.canvas.getBoundingClientRect();
+      const maxW = Math.max(120, (rect.width / whiteboard.view.scale) * 0.55);
+      const maxH = Math.max(120, (rect.height / whiteboard.view.scale) * 0.55);
+      const ratio = Math.min(maxW / image.width, maxH / image.height, 1);
+      const w = image.width * ratio;
+      const h = image.height * ratio;
+      whiteboard.ops.push({
+        type: "image",
+        image,
+        src: reader.result,
+        x: (-whiteboard.view.x + rect.width / 2) / whiteboard.view.scale - w / 2,
+        y: (-whiteboard.view.y + rect.height / 2) / whiteboard.view.scale - h / 2,
+        w,
+        h
+      });
+      whiteboard.redo = [];
+      wbRender();
+      closeWbPanel();
+    };
+    image.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function applyWhiteboardBackground() {
+  const canvas = $("whiteboardCanvas");
+  const bg = WB_BACKGROUNDS[whiteboardBackgroundKey] || WB_BACKGROUNDS.green;
+  if (!canvas) return;
+  canvas.style.backgroundColor = bg.color;
+  canvas.style.backgroundImage = "radial-gradient(" + bg.grid + " 1.1px, transparent 1.1px)";
+  canvas.style.backgroundSize = "28px 28px";
+}
+
+function currentWhiteboardBackground() {
+  return WB_BACKGROUNDS[whiteboardBackgroundKey] || WB_BACKGROUNDS.green;
+}
+
+function setWhiteboardBackground(key) {
+  if (!WB_BACKGROUNDS[key]) return;
+  whiteboardBackgroundKey = key;
+  try { localStorage.setItem("classnest_whiteboard_background", key); } catch (_) { /* ignore */ }
+  applyWhiteboardBackground();
+}
+
+function base64ToBytes(value) {
+  const raw = atob(String(value || ""));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function dataUrlToBase64(dataUrl) {
+  const text = String(dataUrl || "");
+  const comma = text.indexOf(",");
+  return comma >= 0 ? text.slice(comma + 1) : text;
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function saveBlobWithDialog(blob, suggestedName, filterName, extensions) {
+  const data = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+  if (desktop && typeof desktop.saveFile === "function") {
+    const result = await desktop.saveFile({
+      suggestedName,
+      data,
+      filterName,
+      extensions
+    });
+    return Boolean(result);
+  }
+  downloadBlob(blob, suggestedName);
+  return true;
+}
+
+function whiteboardContentBounds() {
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const add = (x, y) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  };
+  whiteboard.ops.forEach((op) => {
+    if (op.type === "pen") {
+      op.points.forEach((point) => add(point.x - op.width / 2, point.y - op.width / 2));
+      op.points.forEach((point) => add(point.x + op.width / 2, point.y + op.width / 2));
+    } else if (op.type === "shape") {
+      add(op.x1 - op.width, op.y1 - op.width); add(op.x2 + op.width, op.y2 + op.width);
+    } else if (op.type === "image") {
+      add(op.x, op.y); add(op.x + op.w, op.y + op.h);
+    }
+  });
+  if (!Number.isFinite(minX)) {
+    const rect = whiteboard.canvas.getBoundingClientRect();
+    minX = 0; minY = 0; maxX = rect.width; maxY = rect.height;
+  }
+  const pad = 200;
+  const x = Math.floor(minX - pad);
+  const y = Math.floor(minY - pad);
+  const width = Math.max(1, Math.ceil(maxX - minX + pad * 2));
+  const height = Math.max(1, Math.ceil(maxY - minY + pad * 2));
+  return { x, y, width, height };
+}
+
+async function saveWhiteboardImage() {
+  const bounds = whiteboardContentBounds();
+  if (bounds.width > 32767 || bounds.height > 32767) {
+    openWbPanelMessage("保存失败", "白板内容尺寸超过浏览器 Canvas 上限，请先缩小内容范围。");
+    return;
+  }
+  const content = document.createElement("canvas");
+  content.width = bounds.width;
+  content.height = bounds.height;
+  const contentCtx = content.getContext("2d");
+  contentCtx.translate(-bounds.x, -bounds.y);
+  whiteboard.ops.forEach((op) => {
+    if (op.type === "pen" || op.type === "eraser") wbDrawStroke(contentCtx, op);
+    else if (op.type === "shape") wbDrawShape(contentCtx, op);
+    else if (op.type === "image" && op.image) contentCtx.drawImage(op.image, op.x, op.y, op.w, op.h);
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = bounds.width;
+  canvas.height = bounds.height;
+  const ctx = canvas.getContext("2d");
+  const bg = currentWhiteboardBackground();
+  ctx.fillStyle = bg.color;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(content, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+  if (!blob) {
+    openWbPanelMessage("保存失败", "无法生成 JPEG 图片。");
+    return;
+  }
+  await saveBlobWithDialog(blob, "无限白板_" + todayStr() + ".jpg", "JPEG 图片", ["jpg", "jpeg"]);
+}
+
+async function chooseNativeFile() {
+  closeWbPanel();
+  if (desktop && typeof desktop.openFile === "function") {
+    const opened = await desktop.openFile();
+    if (!opened) return;
+    const bytes = base64ToBytes(opened.data);
+    const file = new File([bytes], opened.name || "未命名文件");
+    await openDocumentFile(file, opened.path || "");
+    return;
+  }
+  $("wbFileInput").click();
+}
+
+async function writeDocumentBytes(doc, bytes, suggestedName, filterName, extensions) {
+  if (doc.path && desktop && typeof desktop.writeFilePath === "function") {
+    await desktop.writeFilePath({ path: doc.path, data: bytesToBase64(bytes) });
+    doc.buffer = bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes;
+    return true;
+  }
+  const blob = new Blob([bytes]);
+  return saveBlobWithDialog(blob, suggestedName || doc.name, filterName, extensions);
+}
+
+function pdfColorArray(ctx, color) {
+  const hex = String(color || "#000000").replace("#", "");
+  const full = hex.length === 3 ? hex.split("").map((c) => c + c).join("") : hex.padEnd(6, "0");
+  const nums = [0, 2, 4].map((offset) => parseInt(full.slice(offset, offset + 2), 16) / 255);
+  const arr = window.PDFLib.PDFArray.withContext(ctx);
+  nums.forEach((value) => arr.push(window.PDFLib.PDFNumber.of(value)));
+  return arr;
+}
+
+function addPdfInkAnnotation(pdfDoc, page, ink, op) {
+  const { PDFName, PDFArray, PDFDict, PDFNumber, PDFHexString } = window.PDFLib;
+  const ctx = pdfDoc.context;
+  const pageWidth = page.getWidth();
+  const pageHeight = page.getHeight();
+  const scaleX = pageWidth / Math.max(1, ink.pageWidth);
+  const scaleY = pageHeight / Math.max(1, ink.pageHeight);
+  const points = op.points.map((point) => ({
+    x: point.x * scaleX,
+    y: pageHeight - point.y * scaleY
+  }));
+  if (points.length < 2) return;
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const width = Math.max(1, op.width * scaleX);
+  const pad = width + 2;
+  const rect = PDFArray.withContext(ctx);
+  [Math.min(...xs) - pad, Math.min(...ys) - pad, Math.max(...xs) + pad, Math.max(...ys) + pad].forEach((value) => rect.push(PDFNumber.of(value)));
+  const inkList = PDFArray.withContext(ctx);
+  const stroke = PDFArray.withContext(ctx);
+  points.forEach((point) => {
+    stroke.push(PDFNumber.of(point.x));
+    stroke.push(PDFNumber.of(point.y));
+  });
+  inkList.push(stroke);
+  const annotation = PDFDict.withContext(ctx);
+  annotation.set(PDFName.of("Type"), PDFName.of("Annot"));
+  annotation.set(PDFName.of("Subtype"), PDFName.of("Ink"));
+  annotation.set(PDFName.of("Rect"), rect);
+  annotation.set(PDFName.of("InkList"), inkList);
+  annotation.set(PDFName.of("C"), pdfColorArray(ctx, op.color));
+  annotation.set(PDFName.of("F"), PDFNumber.of(4));
+  annotation.set(PDFName.of("P"), page.ref);
+  annotation.set(PDFName.of("Contents"), PDFHexString.fromText("班级小窝批注"));
+  const border = PDFDict.withContext(ctx);
+  border.set(PDFName.of("W"), PDFNumber.of(width));
+  border.set(PDFName.of("S"), PDFName.of("S"));
+  annotation.set(PDFName.of("BS"), border);
+  const existingAnnots = page.node.lookup(PDFName.of("Annots"));
+  let annots = existingAnnots instanceof PDFArray ? existingAnnots : null;
+  if (!annots) {
+    annots = PDFArray.withContext(ctx);
+    page.node.set(PDFName.of("Annots"), annots);
+  }
+  annots.push(ctx.register(annotation));
+}
+
+async function savePdfDocument(doc) {
+  if (!window.PDFLib || typeof window.PDFLib.PDFDocument !== "function") throw new Error("PDF 保存组件未加载");
+  const pdfDoc = await window.PDFLib.PDFDocument.load(doc.buffer);
+  const pages = pdfDoc.getPages();
+  for (let i = 0; i < pages.length; i += 1) {
+    const ink = documentView.inkPages[i];
+    if (!ink || !ink.ops.length || !pages[i]) continue;
+    ink.ops.forEach((op) => {
+      if (op.type === "pen" && op.points && op.points.length > 1) addPdfInkAnnotation(pdfDoc, pages[i], ink, op);
+    });
+  }
+  const bytes = await pdfDoc.save();
+  await writeDocumentBytes(doc, bytes, doc.name, "PDF 文档", ["pdf"]);
+}
+
+async function savePptxDocument(doc) {
+  if (!window.JSZip) throw new Error("PPTX 保存组件未加载");
+  const zip = await window.JSZip.loadAsync(doc.buffer);
+  const presentationXml = await zip.file("ppt/presentation.xml").async("string");
+  const sizeMatch = /<p:sldSz[^>]*cx="(\d+)"[^>]*cy="(\d+)"/.exec(presentationXml);
+  const slideCx = sizeMatch ? Number(sizeMatch[1]) : 12192000;
+  const slideCy = sizeMatch ? Number(sizeMatch[2]) : 6858000;
+  const slideFiles = Object.keys(zip.files)
+    .filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name))
+    .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]));
+  let hasInk = false;
+  for (let i = 0; i < slideFiles.length; i += 1) {
+    const ink = documentView.inkPages[i];
+    if (!ink || !ink.ops.length) continue;
+    hasInk = true;
+    const slidePath = slideFiles[i];
+    const slideNumber = Number(slidePath.match(/slide(\d+)\.xml/)[1]);
+    const relPath = "ppt/slides/_rels/slide" + slideNumber + ".xml.rels";
+    const mediaPath = "ppt/media/classpanel-ink-" + slideNumber + ".png";
+    const pngData = ink.canvas.toDataURL("image/png").split(",")[1];
+    zip.file(mediaPath, pngData, { base64: true });
+    let rels = await zip.file(relPath).async("string");
+    const relId = "rIdClassPanelInk" + slideNumber;
+    if (!rels.includes(relId)) {
+      rels = rels.replace("</Relationships>", '<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/classpanel-ink-' + slideNumber + '.png"/></Relationships>');
+      zip.file(relPath, rels);
+    }
+    let xml = await zip.file(slidePath).async("string");
+    if (!xml.includes("xmlns:r=")) {
+      xml = xml.replace("<p:sld ", '<p:sld xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+    }
+    const pic = '<p:pic><p:nvPicPr><p:cNvPr id="' + (9000 + i) + '" name="ClassPanel Ink ' + (i + 1) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + slideCx + '" cy="' + slideCy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+    if (!xml.includes('name="ClassPanel Ink ' + (i + 1) + '"')) {
+      xml = xml.replace("</p:spTree>", pic + "</p:spTree>");
+      zip.file(slidePath, xml);
+    }
+  }
+  let contentTypes = await zip.file("[Content_Types].xml").async("string");
+  if (!/Extension="png"/i.test(contentTypes)) {
+    contentTypes = contentTypes.replace("</Types>", '<Default Extension="png" ContentType="image/png"/></Types>');
+    zip.file("[Content_Types].xml", contentTypes);
+  }
+  const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  if (!hasInk) {
+    await writeDocumentBytes(doc, new Uint8Array(doc.buffer), doc.name, "PowerPoint 演示文稿", ["pptx"]);
+    return;
+  }
+  await writeDocumentBytes(doc, bytes, doc.name, "PowerPoint 演示文稿", ["pptx"]);
+}
+
+function docxAnchorXml(relId, cx, cy, index) {
+  const id = 9100 + index;
+  return '<w:p><w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="' + id + '" name="ClassPanel Ink ' + (index + 1) + '"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="classpanel-ink-' + (index + 1) + '"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="' + relId + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>';
+}
+
+async function saveDocxDocument(doc) {
+  if (!window.JSZip) throw new Error("Word 保存组件未加载");
+  const inkPages = documentView.inkPages.map((item, index) => ({ item, index })).filter((entry) => entry.item && entry.item.ops.length);
+  if (!inkPages.length) {
+    await writeDocumentBytes(doc, new Uint8Array(doc.buffer), doc.name, "Word 文档", ["docx"]);
+    return;
+  }
+  const zip = await window.JSZip.loadAsync(doc.buffer);
+  let documentXml = await zip.file("word/document.xml").async("string");
+  const pageSize = /<w:pgSz[^>]*w:w="(\d+)"[^>]*w:h="(\d+)"/.exec(documentXml);
+  const widthTwips = pageSize ? Number(pageSize[1]) : 11906;
+  const heightTwips = pageSize ? Number(pageSize[2]) : 16838;
+  const cx = Math.round(widthTwips * 635);
+  const cy = Math.round(heightTwips * 635);
+  if (!documentXml.includes("xmlns:wp=")) documentXml = documentXml.replace("<w:document ", '<w:document xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ');
+  if (!documentXml.includes("xmlns:a=")) documentXml = documentXml.replace("<w:document ", '<w:document xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ');
+  if (!documentXml.includes("xmlns:pic=")) documentXml = documentXml.replace("<w:document ", '<w:document xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ');
+  if (!documentXml.includes("xmlns:r=")) documentXml = documentXml.replace("<w:document ", '<w:document xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+  let rels = await zip.file("word/_rels/document.xml.rels").async("string");
+  const breakRe = /<w:br[^>]*w:type="page"[^>]*\/>|<w:lastRenderedPageBreak\s*\/>/g;
+  const breakEnds = [];
+  let match;
+  while ((match = breakRe.exec(documentXml))) {
+    const paragraphEnd = documentXml.indexOf("</w:p>", match.index + match[0].length);
+    breakEnds.push(paragraphEnd >= 0 ? paragraphEnd + 6 : match.index + match[0].length);
+  }
+  const insertions = [];
+  for (const entry of inkPages) {
+    const pageIndex = entry.index;
+    const ink = entry.item;
+    if (!ink) continue;
+    const relId = "rIdClassPanelInk" + (pageIndex + 1);
+    const mediaPath = "word/media/classpanel-ink-" + (pageIndex + 1) + ".png";
+    const pngData = ink.canvas.toDataURL("image/png").split(",")[1];
+    zip.file(mediaPath, pngData, { base64: true });
+    if (!rels.includes(relId)) {
+      rels = rels.replace("</Relationships>", '<Relationship Id="' + relId + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/classpanel-ink-' + (pageIndex + 1) + '.png"/></Relationships>');
+    }
+    let position;
+    if (pageIndex === 0) position = documentXml.indexOf("<w:body>") + "<w:body>".length;
+    else if (breakEnds[pageIndex - 1] !== undefined) position = breakEnds[pageIndex - 1];
+    else continue;
+    insertions.push({ position, xml: docxAnchorXml(relId, cx, cy, pageIndex) });
+  }
+  insertions.sort((a, b) => b.position - a.position).forEach((insertion) => {
+    documentXml = documentXml.slice(0, insertion.position) + insertion.xml + documentXml.slice(insertion.position);
+  });
+  zip.file("word/document.xml", documentXml);
+  zip.file("word/_rels/document.xml.rels", rels);
+  let contentTypes = await zip.file("[Content_Types].xml").async("string");
+  if (!/Extension="png"/i.test(contentTypes)) {
+    contentTypes = contentTypes.replace("</Types>", '<Default Extension="png" ContentType="image/png"/></Types>');
+    zip.file("[Content_Types].xml", contentTypes);
+  }
+  const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+  await writeDocumentBytes(doc, bytes, doc.name, "Word 文档", ["docx"]);
+}
+
+
+async function saveDocumentToOriginal(doc) {
+  try {
+    docShowStatus("正在保存…");
+    if (doc.type === "pdf") await savePdfDocument(doc);
+    else if (doc.type === "pptx") await savePptxDocument(doc);
+    else if (doc.type === "docx") await saveDocxDocument(doc);
+    else if (doc.type === "image") {
+      throw new Error("图片文件暂不支持覆盖保存批注");
+    } else {
+      throw new Error("当前文件类型不支持保存");
+    }
+    docShowStatus("已保存");
+  } catch (error) {
+    docShowStatus("保存失败");
+    openWbPanelMessage("保存失败", String((error && error.message) || error));
+  }
+}
+
+async function saveCurrentContent() {
+  const doc = activeDocument();
+  if (doc) await saveDocumentToOriginal(doc);
+  else await saveWhiteboardImage();
+}
+
+/* ============ PDF / Word / PPT 文档 ============ */
+function escapeDocHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+}
+
+function documentTypeOf(name) {
+  const ext = String(name || "").split(".").pop().toLowerCase();
+  if (ext === "pdf") return "pdf";
+  if (ext === "docx") return "docx";
+  if (ext === "pptx") return "pptx";
+  if (["png", "jpg", "jpeg", "webp", "gif", "bmp"].includes(ext)) return "image";
+  return "";
+}
+
+function documentTypeLabel(type) {
+  return ({ pdf: "PDF", docx: "Word", pptx: "PPT", image: "图片", whiteboard: "无限白板" })[type] || "文档";
+}
+
+function activeDocument() {
+  return documentView.files.find((item) => item.id === documentView.activeId) || null;
+}
+
+function getPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = Promise.all([
+      import("./vendor/pdf.min.mjs"),
+      import("./vendor/pdf.worker.min.mjs")
+    ]).then(([mod, worker]) => {
+      // 本地 file:// / WebView2 下独立 module worker 兼容性不稳定，使用同线程 worker 保证离线可用。
+      globalThis.pdfjsWorker = worker;
+      return mod;
+    });
+  }
+  return pdfjsPromise;
+}
+
+function docShowStatus(message) {
+  $("wbDocMeta").textContent = message || "";
+}
+
+function docUpdateMeta() {
+  const doc = activeDocument();
+  if (!doc) return;
+  const page = doc.pageCount ? " · " + (documentView.pageIndex + 1) + "/" + doc.pageCount : "";
+  $("wbDocMeta").textContent = documentTypeLabel(doc.type) + " · " + Math.round(documentView.zoom * 100) + "%" + page;
+}
+
+function docSetStageZoom(value) {
+  $("wbDocStage").style.zoom = String(value);
+}
+
+function applyDocumentZoom() {
+  const doc = activeDocument();
+  if (!doc) return;
+  const scroller = $("wbDocScroller");
+  if (doc.type === "image" && documentView.imageEl) {
+    documentView.imageEl.style.transform = "translate(" + documentView.imageX + "px," + documentView.imageY + "px) scale(" + (documentView.zoom * documentView.imageScale) + ")";
+    $("wbDocStage").style.zoom = "1";
+    scroller.classList.remove("can-pan-x");
+  } else {
+    docSetStageZoom(documentView.baseZoom * documentView.zoom);
+    scroller.classList.toggle("can-pan-x", documentView.zoom > 1.001);
+    void scroller.offsetWidth;
+    const overflowX = scroller.scrollWidth - scroller.clientWidth;
+    scroller.scrollLeft = documentView.zoom > 1.001 ? Math.max(0, overflowX / 2) : 0;
+  }
+  docUpdateMeta();
+}
+
+function setDocumentZoom(value) {
+  const doc = activeDocument();
+  const next = Math.max(0.5, Math.min(4, value));
+  if (!doc) {
+    whiteboard.view.scale = next;
+    wbRender();
+    return;
+  }
+  documentView.zoom = next;
+  if (doc.type === "image") {
+    documentView.imageScale = 1;
+    documentView.imageX = 0;
+    documentView.imageY = 0;
+  }
+  applyDocumentZoom();
+}
+
+function showDocumentLoading(message) {
+  $("wbDocStage").innerHTML = '<div class="wb-doc-status">' + escapeDocHtml(message) + '</div>';
+  $("wbDocMeta").textContent = "正在打开…";
+}
+
+function showWhiteboardMode() {
+  if (documentView.pdfObserver) { documentView.pdfObserver.disconnect(); documentView.pdfObserver = null; }
+  documentView.activeId = null;
+  whiteboard.color = "#ffffff";
+  documentView.loading = false;
+  documentView.pointers.clear();
+  documentView.gesture = null;
+  $("wbDocViewer").hidden = true;
+  $("wbDocScroller").classList.remove("can-pan-x", "image-mode");
+  $("whiteboardCanvas").hidden = false;
+  $("wbHint").hidden = false;
+  closeWbPanel();
+  resizeWhiteboard();
+}
+
+async function showDocumentFile(id) {
+  const doc = documentView.files.find((item) => item.id === id);
+  if (!doc) return;
+  closeWbPanel();
+  if (documentView.pdfObserver) { documentView.pdfObserver.disconnect(); documentView.pdfObserver = null; }
+  documentView.activeId = id;
+  documentView.annotationMode = true;
+  documentView.annotationColor = "#e5483f";
+  documentView.annotationWidth = 4;
+  $("wbDocAnnotate").classList.add("on");
+  documentView.zoom = 1;
+  documentView.baseZoom = 1;
+  documentView.pageIndex = 0;
+  documentView.pageEls = [];
+  documentView.pageCount = 0;
+  documentView.pointers.clear();
+  documentView.gesture = null;
+  documentView.imageEl = null;
+  documentView.inkPages = [];
+  documentView.imageX = 0;
+  documentView.imageY = 0;
+  documentView.imageScale = 1;
+  whiteboard.pointers.clear();
+  whiteboard.gesture = null;
+  $("whiteboardCanvas").hidden = true;
+  $("wbHint").hidden = true;
+  $("wbDocViewer").hidden = false;
+  $("wbDocTitle").textContent = doc.name;
+  $("wbDocMeta").textContent = documentTypeLabel(doc.type);
+  $("wbDocStage").innerHTML = "";
+  $("wbDocStage").style.zoom = "1";
+  $("wbDocScroller").classList.remove("can-pan-x", "image-mode");
+  $("wbDocScroller").scrollTop = 0;
+  $("wbDocScroller").scrollLeft = 0;
+  showDocumentLoading("正在解析 " + documentTypeLabel(doc.type) + "…");
+  try {
+    if (doc.type === "pdf") await renderPdfDocument(doc);
+    else if (doc.type === "docx") await renderDocxDocument(doc);
+    else if (doc.type === "pptx") await renderPptxDocument(doc);
+    else if (doc.type === "image") await renderImageDocument(doc);
+  } catch (error) {
+    $("wbDocStage").innerHTML = '<div class="wb-doc-status">打开失败：' + escapeDocHtml(String((error && error.message) || error)) + '</div>';
+    $("wbDocMeta").textContent = "打开失败";
+  }
+}
+
+async function openDocumentFile(file, sourcePath) {
+  if (!file) return;
+  const type = documentTypeOf(file.name);
+  if (!type) {
+    openWbPanelMessage("打开文件", "暂不支持这个格式。支持 PDF、Word（.docx）、PPT（.pptx）和图片。旧版 .doc/.ppt 请先另存为 .docx/.pptx。");
+    return;
+  }
+  const id = "doc_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+  const doc = { id, name: file.name || "未命名文件", type, size: file.size || 0, file, path: sourcePath || "" };
+  if (type === "image") {
+    doc.src = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error || new Error("读取图片失败"));
+      reader.readAsDataURL(file);
+    });
+  } else {
+    doc.buffer = await file.arrayBuffer();
+  }
+  documentView.files.push(doc);
+  await showDocumentFile(id);
+}
+
+function redrawInkLayer(ink) {
+  if (!ink || !ink.canvas) return;
+  const ctx = ink.ctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, ink.canvas.width, ink.canvas.height);
+  ctx.setTransform(ink.dpr, 0, 0, ink.dpr, 0, 0);
+  ink.ops.forEach((op) => wbDrawStroke(ctx, op));
+}
+
+function resizeInkLayer(ink, pageEl) {
+  if (!ink || !pageEl) return;
+  const width = Math.max(1, Math.round(pageEl.clientWidth || 1));
+  const height = Math.max(1, Math.round(pageEl.clientHeight || 1));
+  ink.dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  ink.canvas.width = Math.round(width * ink.dpr);
+  ink.canvas.height = Math.round(height * ink.dpr);
+  ink.pageWidth = width;
+  ink.pageHeight = height;
+  redrawInkLayer(ink);
+}
+
+function inkPoint(event, ink) {
+  const rect = ink.canvas.getBoundingClientRect();
+  return {
+    x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * ink.pageWidth,
+    y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * ink.pageHeight
+  };
+}
+
+function inkPointerDown(event, ink) {
+  if (!documentView.annotationMode) return;
+  if (event.pointerType === "touch") return;
+  event.preventDefault();
+  event.stopPropagation();
+  ink.drawing = {
+    type: whiteboard.tool === "eraser" ? "eraser" : "pen",
+    color: documentView.annotationColor,
+    width: whiteboard.tool === "eraser" ? Math.max(10, documentView.annotationWidth * 2.5) : documentView.annotationWidth,
+    points: [inkPoint(event, ink)]
+  };
+  ink.ops.push(ink.drawing);
+  ink.canvas.setPointerCapture(event.pointerId);
+  redrawInkLayer(ink);
+}
+
+function inkPointerMove(event, ink) {
+  if (!ink.drawing) return;
+  event.preventDefault();
+  ink.drawing.points.push(inkPoint(event, ink));
+  redrawInkLayer(ink);
+}
+
+function inkPointerUp(event, ink) {
+  if (!ink.drawing) return;
+  ink.drawing = null;
+  try { ink.canvas.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+}
+
+function createInkLayer(pageEl, index) {
+  if (!pageEl) return null;
+  if (getComputedStyle(pageEl).position === "static") pageEl.style.position = "relative";
+  const canvas = document.createElement("canvas");
+  canvas.className = "wb-ink-layer";
+  canvas.style.pointerEvents = documentView.annotationMode ? "auto" : "none";
+  pageEl.append(canvas);
+  const ink = { canvas, ctx: canvas.getContext("2d"), dpr: 1, ops: [], drawing: null, pageWidth: 1, pageHeight: 1, index };
+  canvas.addEventListener("pointerdown", (event) => inkPointerDown(event, ink));
+  canvas.addEventListener("pointermove", (event) => inkPointerMove(event, ink));
+  canvas.addEventListener("pointerup", (event) => inkPointerUp(event, ink));
+  canvas.addEventListener("pointercancel", (event) => inkPointerUp(event, ink));
+  documentView.inkPages[index] = ink;
+  resizeInkLayer(ink, pageEl);
+  return ink;
+}
+
+async function renderPdfDocument(doc) {
+  const pdfjs = await getPdfjs();
+  const task = pdfjs.getDocument({
+    data: doc.buffer.slice(0),
+    cMapUrl: "./vendor/cmaps/",
+    cMapPacked: true,
+    standardFontDataUrl: "./vendor/standard_fonts/",
+    wasmUrl: "./vendor/wasm/"
+  });
+  const pdf = await task.promise;
+  doc.pdf = pdf;
+  const scroller = $("wbDocScroller");
+  const stage = $("wbDocStage");
+  const available = Math.max(320, scroller.clientWidth - 32);
+  if (documentView.pdfObserver) documentView.pdfObserver.disconnect();
+  stage.innerHTML = "";
+  stage.style.zoom = "1";
+  documentView.pageEls = [];
+  documentView.inkPages = [];
+  documentView.pageCount = pdf.numPages;
+  documentView.baseZoom = 1;
+  const firstPage = await pdf.getPage(1);
+  const firstBase = firstPage.getViewport({ scale: 1 });
+  const ratio = firstBase.height / firstBase.width;
+  const placeholderHeight = Math.max(200, Math.round(available * ratio));
+  for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+    const wrap = document.createElement("div");
+    wrap.className = "wb-doc-page pdf-page";
+    wrap.dataset.page = String(pageNumber);
+    wrap.style.width = available + "px";
+    wrap.style.height = placeholderHeight + "px";
+    const no = document.createElement("span");
+    no.className = "wb-doc-page-no";
+    no.textContent = String(pageNumber);
+    wrap.append(no);
+    stage.append(wrap);
+    documentView.pageEls.push(wrap);
+    createInkLayer(wrap, pageNumber - 1);
+  }
+  documentView.pdfObserver = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      const wrap = entry.target;
+      const pageNumber = Number(wrap.dataset.page);
+      renderPdfPage(pdf, wrap, pageNumber, available);
+    });
+  }, { root: scroller, rootMargin: "1200px 0px" });
+  documentView.pageEls.forEach((wrap) => documentView.pdfObserver.observe(wrap));
+  documentView.zoom = 1;
+  applyDocumentZoom();
+}
+
+async function renderPdfPage(pdf, wrap, pageNumber, available) {
+  if (!wrap || wrap.dataset.rendered === "1" || wrap.dataset.rendering === "1") return;
+  wrap.dataset.rendering = "1";
+  const outputScale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  try {
+    const page = await pdf.getPage(pageNumber);
+    const base = page.getViewport({ scale: 1 });
+    const fit = available / base.width;
+    const viewport = page.getViewport({ scale: fit * outputScale });
+    const canvas = document.createElement("canvas");
+    canvas.className = "wb-pdf-canvas";
+    canvas.width = Math.max(1, Math.round(viewport.width));
+    canvas.height = Math.max(1, Math.round(viewport.height));
+    canvas.style.width = "100%";
+    canvas.style.height = "auto";
+    const ctx = canvas.getContext("2d");
+    await page.render({ canvasContext: ctx, viewport }).promise;
+    const old = wrap.querySelector("canvas.wb-pdf-canvas");
+    if (old) old.remove();
+    wrap.style.height = Math.round(available * (base.height / base.width)) + "px";
+    wrap.insertBefore(canvas, wrap.firstChild);
+    wrap.dataset.rendered = "1";
+    const ink = documentView.inkPages[pageNumber - 1];
+    if (ink) resizeInkLayer(ink, wrap);
+  } catch (error) {
+    const status = document.createElement("div");
+    status.className = "wb-doc-status";
+    status.textContent = "第 " + pageNumber + " 页渲染失败";
+    wrap.append(status);
+  } finally {
+    wrap.dataset.rendering = "";
+  }
+}
+
+async function renderDocxDocument(doc) {
+  if (!window.docx || typeof window.docx.renderAsync !== "function") throw new Error("Word 渲染组件未加载");
+  const stage = $("wbDocStage");
+  const scroller = $("wbDocScroller");
+  stage.innerHTML = "";
+  stage.style.zoom = "1";
+  await window.docx.renderAsync(doc.buffer, stage, undefined, {
+    className: "wb-docx",
+    inWrapper: false,
+    breakPages: true,
+    ignoreWidth: false,
+    ignoreHeight: false,
+    useBase64URL: true,
+    renderHeaders: true,
+    renderFooters: true,
+    renderFootnotes: true,
+    renderEndnotes: true
+  });
+  const pages = [...stage.querySelectorAll("section")];
+  documentView.pageEls = pages;
+  documentView.inkPages = [];
+  pages.forEach((page, index) => createInkLayer(page, index));
+  documentView.pageCount = pages.length;
+  const first = pages[0];
+  const width = first ? first.getBoundingClientRect().width : 0;
+  const available = Math.max(320, scroller.clientWidth - 32);
+  documentView.baseZoom = width ? available / width : 1;
+  documentView.zoom = 1;
+  stage.style.zoom = String(documentView.baseZoom);
+  pages.forEach((page, index) => {
+    page.dataset.page = String(index + 1);
+  });
+  applyDocumentZoom();
+}
+
+async function renderPptxDocument(doc) {
+  const api = window.PPTXViewer;
+  if (!api || typeof api.loadPresentation !== "function" || typeof api.renderSlideToElement !== "function") throw new Error("PPT 渲染组件未加载");
+  const stage = $("wbDocStage");
+  const scroller = $("wbDocScroller");
+  stage.innerHTML = "";
+  stage.style.zoom = "1";
+  const presentation = await api.loadPresentation(doc.buffer);
+  doc.pptx = presentation;
+  const count = presentation.slides ? presentation.slides.length : 0;
+  const pages = [];
+  for (let i = 0; i < count; i += 1) {
+    const page = document.createElement("div");
+    page.className = "wb-doc-page pptx-page";
+    page.style.width = "960px";
+    page.style.height = "540px";
+    api.renderSlideToElement(presentation, i, page, { width: 960 });
+    const no = document.createElement("span");
+    no.className = "wb-doc-page-no";
+    no.textContent = String(i + 1);
+    page.append(no);
+    stage.append(page);
+    pages.push(page);
+  }
+  if (!pages.length) throw new Error("PPT 中没有可显示的幻灯片");
+  documentView.pageEls = pages;
+  documentView.inkPages = [];
+  pages.forEach((page, index) => createInkLayer(page, index));
+  documentView.pageCount = pages.length;
+  const availableHeight = Math.max(240, scroller.clientHeight - 28);
+  documentView.baseZoom = availableHeight / 540;
+  documentView.zoom = 1;
+  stage.style.zoom = String(documentView.baseZoom);
+  applyDocumentZoom();
+}
+
+async function renderImageDocument(doc) {
+  const stage = $("wbDocStage");
+  const scroller = $("wbDocScroller");
+  stage.innerHTML = '<div class="wb-doc-image-wrap"><img class="wb-doc-image" alt=""></div>';
+  const img = stage.querySelector(".wb-doc-image");
+  await new Promise((resolve, reject) => {
+    img.onload = resolve;
+    img.onerror = () => reject(new Error("图片加载失败"));
+    img.src = doc.src;
+  });
+  documentView.imageEl = img;
+  documentView.imageX = 0;
+  documentView.imageY = 0;
+  documentView.imageScale = 1;
+  documentView.zoom = 1;
+  documentView.pageCount = 1;
+  documentView.pageEls = [];
+  scroller.classList.add("image-mode");
+  applyDocumentZoom();
+}
+
+function docScrollToPage(index) {
+  const doc = activeDocument();
+  if (!doc || !documentView.pageEls.length) return;
+  const target = Math.max(0, Math.min(documentView.pageEls.length - 1, index));
+  documentView.pageIndex = target;
+  const el = documentView.pageEls[target];
+  const scroller = $("wbDocScroller");
+  scroller.scrollTo({ top: Math.max(0, el.offsetTop - 10), behavior: "smooth" });
+  docUpdateMeta();
+}
+
+function docGoPage(delta) {
+  const doc = activeDocument();
+  if (!doc || doc.type === "image") return;
+  docScrollToPage(documentView.pageIndex + delta);
+}
+
+function docListHtml() {
+  const items = documentView.files.map((doc) =>
+    '<button class="wb-file-row' + (doc.id === documentView.activeId ? " wb-file-active" : "") + '" data-wb-doc="' + doc.id + '"><span>' + escapeDocHtml(doc.name) + '</span><small>' + documentTypeLabel(doc.type) + '</small></button>'
+  ).join("");
+  return '<button class="wb-pop-main' + (!documentView.activeId ? " on" : "") + '" data-wb-whiteboard>无限白板</button>' +
+    (items ? '<div class="wb-file-list">' + items + '</div>' : '<p class="wb-note">还没有打开文件</p>');
+}
+
+function docPagesHtml() {
+  const doc = activeDocument();
+  if (!doc) return docListHtml();
+  if (doc.type === "image" || !documentView.pageCount) return '<p class="wb-note">当前文件没有可分页的内容。</p>';
+  const rows = [];
+  for (let i = 0; i < documentView.pageCount; i += 1) {
+    rows.push('<button class="wb-file-row' + (i === documentView.pageIndex ? " wb-file-active" : "") + '" data-wb-page="' + i + '">第 ' + (i + 1) + ' 页</button>');
+  }
+  return '<div class="wb-file-list">' + rows.join("") + '</div>';
+}
+
+function wbPanelPosition(anchor) {
+  const pop = $("wbPopover");
+  if (!pop || !anchor) return;
+  const rect = anchor.getBoundingClientRect();
+  pop.style.bottom = String(window.innerHeight - rect.top + 18) + "px";
+  pop.style.top = "auto";
+  pop.style.left = "0px";
+  requestAnimationFrame(() => {
+    const width = pop.offsetWidth || 240;
+    const left = Math.max(10, Math.min(window.innerWidth - width - 10, rect.left + rect.width / 2 - width / 2));
+    pop.style.left = String(left) + "px";
+  });
+}
+
+function closeWbPanel() {
+  const pop = $("wbPopover");
+  if (pop) pop.hidden = true;
+}
+
+function openWbPanelMessage(title, message) {
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>' + title + '</h3><p class="wb-note">' + message + '</p>';
+  pop.hidden = false;
+  const anchor = document.querySelector('[data-wb-panel="tools"]') || $("wbHome");
+  wbPanelPosition(anchor);
+}
+
+function currentPenColor() {
+  return activeDocument() ? documentView.annotationColor : whiteboard.color;
+}
+
+function setCurrentPenColor(color) {
+  if (!color) return;
+  if (activeDocument()) documentView.annotationColor = color;
+  else whiteboard.color = color;
+}
+
+function wbColorRow() {
+  const current = currentPenColor();
+  return '<div class="wb-swatches">' + WB_COLORS.map((color) => '<button class="wb-swatch' + (current === color ? ' on' : '') + '" data-wb-color="' + color + '" style="background:' + color + '" aria-label="' + color + '"></button>').join('') + '</div>';
+}
+
+function bindWbPanelActions(pop, anchor) {
+  pop.querySelectorAll('[data-wb-bg]').forEach((button) => button.addEventListener('click', () => {
+    setWhiteboardBackground(button.dataset.wbBg);
+    openWbPanel('settings', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-doc]').forEach((button) => button.addEventListener('click', () => {
+    showDocumentFile(button.dataset.wbDoc);
+  }));
+  pop.querySelectorAll('[data-wb-whiteboard]').forEach((button) => button.addEventListener('click', () => {
+    showWhiteboardMode();
+  }));
+  pop.querySelectorAll('[data-wb-page]').forEach((button) => button.addEventListener('click', () => {
+    docScrollToPage(Number(button.dataset.wbPage));
+    closeWbPanel();
+  }));
+  pop.querySelectorAll('[data-wb-color]').forEach((button) => button.addEventListener('click', () => {
+    setCurrentPenColor(button.dataset.wbColor);
+    openWbPanel(anchor.dataset.wbPanel, anchor);
+  }));
+  pop.querySelectorAll('[data-wb-width]').forEach((button) => button.addEventListener('click', () => {
+    if (activeDocument()) documentView.annotationWidth = Number(button.dataset.wbWidth);
+    else whiteboard.width = Number(button.dataset.wbWidth);
+    openWbPanel(anchor.dataset.wbPanel, anchor);
+  }));
+  const width = pop.querySelector('[data-wb-width-range]');
+  if (width) width.addEventListener('input', () => {
+    if (activeDocument()) documentView.annotationWidth = Number(width.value);
+    else whiteboard.width = Number(width.value);
+  });
+  pop.querySelectorAll('[data-wb-shape]').forEach((button) => button.addEventListener('click', () => {
+    whiteboard.shape = button.dataset.wbShape;
+    wbSetTool('shape');
+    openWbPanel('shape', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-action]').forEach((button) => button.addEventListener('click', () => {
+    const action = button.dataset.wbAction;
+    if (action === 'choose-file') { chooseNativeFile(); }
+    else if (action === 'zoom-in') { setDocumentZoom((activeDocument() ? documentView.zoom : whiteboard.view.scale) + 0.1); openWbPanel('zoom', anchor); }
+    else if (action === 'zoom-out') { setDocumentZoom((activeDocument() ? documentView.zoom : whiteboard.view.scale) - 0.1); openWbPanel('zoom', anchor); }
+    else if (action === 'zoom-reset') { setDocumentZoom(1); openWbPanel('zoom', anchor); }
+    else if (action === 'save-current') { closeWbPanel(); saveCurrentContent(); }
+    else if (action === 'settings') openWbPanel('settings', anchor);
+    else if (action === 'quit') desktop && desktop.quit();
+    else if (action === 'check') desktop && desktop.checkUpdates();
+    else if (action === 'undo') { wbUndo(); closeWbPanel(); }
+    else if (action === 'redo') { wbRedo(); closeWbPanel(); }
+    else if (action === 'clear') { wbClear(); closeWbPanel(); }
+    else if (action === 'export') { wbExport(); closeWbPanel(); }
+    else if (action === 'reset-view') { whiteboard.view = { x: 0, y: 0, scale: 1 }; wbRender(); closeWbPanel(); }
+    else if (action === 'fixed') {
+      whiteboard.fixed = !whiteboard.fixed;
+      openWbPanel('fixed', anchor);
+    }
+  }));
+}
+
+function openWbPanel(key, anchor) {
+  const pop = $("wbPopover");
+  if (!pop || !anchor) return;
+  let html = "";
+  if (key === "more") {
+    html = '<h3>更多</h3><button class="wb-pop-main" data-wb-action="save-current">保存当前内容</button><button class="wb-pop-main" data-wb-action="settings">设置</button><div class="wb-popover-row"><button class="wb-pop-main" data-wb-action="quit">退出</button><button class="wb-pop-main" data-wb-action="check">检查更新</button></div>';
+  } else if (key === "settings") {
+    html = '<h3>设置</h3><p class="wb-note">白板背景</p><div class="wb-bg-row">' + Object.entries(WB_BACKGROUNDS).map(([key, bg]) => '<button class="wb-bg-choice' + (whiteboardBackgroundKey === key ? ' on' : '') + '" data-wb-bg="' + key + '"><span class="wb-bg-dot" style="background:' + bg.color + '"></span>' + bg.label + '</button>').join('') + '</div>';
+  } else if (key === "fixed") {
+    html = '<h3>固定</h3><button class="wb-pop-main" data-wb-action="fixed">' + (whiteboard.fixed ? "解除画布固定" : "固定当前画布") + '</button><p class="wb-note">固定后右键拖动和滚轮不会移动画布，仍可正常书写。</p><button class="wb-pop-main" data-wb-action="reset-view">复位视图</button>';
+  } else if (key === "pen") {
+    const penWidth = activeDocument() ? documentView.annotationWidth : whiteboard.width;
+    html = '<h3>画笔</h3>' + wbColorRow() + '<input class="wb-slider" data-wb-width-range type="range" min="1" max="30" value="' + penWidth + '"><p class="wb-note">当前粗细：' + penWidth + ' px</p>';
+    wbSetTool('pen');
+  } else if (key === "eraser") {
+    html = '<h3>擦除</h3><p class="wb-note">选择橡皮大小</p><div class="wb-popover-row">' + [8, 20, 40].map((w) => '<button data-wb-width="' + w + '" class="' + (whiteboard.width === w ? 'on' : '') + '">' + w + ' px</button>').join('') + '</div>';
+    wbSetTool('eraser');
+  } else if (key === "shape") {
+    html = '<h3>图形</h3><div class="wb-popover-row">' + WB_SHAPES.map(([id, label]) => '<button data-wb-shape="' + id + '" class="' + (whiteboard.shape === id ? 'on' : '') + '">' + label + '</button>').join('') + '</div>' + wbColorRow() + '<p class="wb-note">拖动绘制图形；颜色和粗细沿用当前画笔设置。</p>';
+    wbSetTool('shape');
+  } else if (key === "tools") {
+    html = '<h3>工具</h3><div class="wb-popover-row"><button data-wb-action="undo">撤销</button><button data-wb-action="redo">重做</button><button data-wb-action="export">导出 PNG</button></div><button class="wb-pop-main wb-pop-danger" data-wb-action="clear">清空白板</button><p class="wb-note">右键或中键拖动平移画布，滚轮缩放；固定模式下视图锁定。</p>';
+  } else if (key === "open") {
+    html = '<h3>打开文件</h3><button class="wb-pop-main" data-wb-action="choose-file">选择 PDF / Word / PPT / 图片</button><p class="wb-note">支持 .pdf、.docx、.pptx 和常见图片。旧版 .doc/.ppt 请先另存为新格式。</p>';
+  } else if (key === "zoom") {
+    const current = activeDocument() ? documentView.zoom : whiteboard.view.scale;
+    html = '<h3>缩放</h3><div class="wb-zoom-line"><button data-wb-action="zoom-out">−</button><span class="wb-zoom-value">' + Math.round(current * 100) + '%</span><button data-wb-action="zoom-in">＋</button></div><button class="wb-pop-main" data-wb-action="zoom-reset">恢复 100%</button><p class="wb-pop-note">PDF/Word 100% 横向铺满，PPT 100% 竖向铺满。</p>';
+  } else if (key === "toc") {
+    html = '<h3>目录</h3>' + docListHtml();
+  } else if (key === "list") {
+    html = '<h3>' + (documentView.activeId ? "页面列表" : "已打开文件") + '</h3>' + (documentView.activeId ? docPagesHtml() : docListHtml());
+  } else if (key === "page") {
+    html = '<h3>页面</h3>' + docPagesHtml();
+  }
+  pop.innerHTML = html;
+  pop.hidden = false;
+  wbPanelPosition(anchor);
+  bindWbPanelActions(pop, anchor);
+  const widthInput = pop.querySelector('[data-wb-width-range]');
+  if (widthInput) {
+    const label = pop.querySelector('.wb-note');
+    widthInput.addEventListener('input', () => { if (label) label.textContent = "当前粗细：" + widthInput.value + " px"; });
+  }
+}
+
+function wbPointerDown(event) {
+  const canvas = whiteboard.canvas;
+  if (!canvas) return;
+  if (event.pointerType === "touch") {
+    whiteboard.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (whiteboard.pointers.size >= 2) {
+      if (whiteboard.drawing) whiteboard.drawing = null;
+      const values = [...whiteboard.pointers.values()];
+      whiteboard.gesture = {
+        startX: (values[0].x + values[1].x) / 2,
+        startY: (values[0].y + values[1].y) / 2,
+        viewX: whiteboard.view.x,
+        viewY: whiteboard.view.y
+      };
+      try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+      event.preventDefault();
+      wbRender();
+      return;
+    }
+  }
+  if (event.button === 1 || event.button === 2 || event.altKey) {
+    event.preventDefault();
+    if (whiteboard.fixed) return;
+    whiteboard.panning = { startX: event.clientX, startY: event.clientY, originX: whiteboard.view.x, originY: whiteboard.view.y };
+    canvas.setPointerCapture(event.pointerId);
+    return;
+  }
+  if (event.button !== 0) return;
+  closeWbPanel();
+  const point = wbPoint(event);
+  if (whiteboard.tool === "shape") {
+    whiteboard.drawing = { type: "shape", shape: whiteboard.shape, color: whiteboard.color, width: whiteboard.width, x1: point.x, y1: point.y, x2: point.x, y2: point.y };
+  } else {
+    whiteboard.drawing = { type: whiteboard.tool === "eraser" ? "eraser" : "pen", color: whiteboard.color, width: whiteboard.tool === "eraser" ? Math.max(8, whiteboard.width * 2) : whiteboard.width, points: [point] };
+  }
+  whiteboard.redo = [];
+  canvas.setPointerCapture(event.pointerId);
+  wbRender();
+}
+
+function wbPointerMove(event) {
+  if (event.pointerType === "touch" && whiteboard.pointers.has(event.pointerId)) {
+    whiteboard.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (whiteboard.gesture && whiteboard.pointers.size >= 2) {
+      const values = [...whiteboard.pointers.values()];
+      const cx = (values[0].x + values[1].x) / 2;
+      const cy = (values[0].y + values[1].y) / 2;
+      whiteboard.view.x = whiteboard.gesture.viewX + cx - whiteboard.gesture.startX;
+      whiteboard.view.y = whiteboard.gesture.viewY + cy - whiteboard.gesture.startY;
+      wbRender();
+      event.preventDefault();
+      return;
+    }
+  }
+  if (whiteboard.panning) {
+    whiteboard.view.x = whiteboard.panning.originX + event.clientX - whiteboard.panning.startX;
+    whiteboard.view.y = whiteboard.panning.originY + event.clientY - whiteboard.panning.startY;
+    wbRender();
+    return;
+  }
+  if (!whiteboard.drawing) return;
+  const point = wbPoint(event);
+  if (whiteboard.drawing.type === "shape") {
+    whiteboard.drawing.x2 = point.x;
+    whiteboard.drawing.y2 = point.y;
+  } else {
+    whiteboard.drawing.points.push(point);
+  }
+  wbRender();
+}
+
+function wbPointerUp(event) {
+  if (event.pointerType === "touch") {
+    whiteboard.pointers.delete(event.pointerId);
+    if (whiteboard.pointers.size < 2) whiteboard.gesture = null;
+    if (whiteboard.pointers.size === 0 && whiteboard.drawing) {
+      const op = whiteboard.drawing;
+      whiteboard.drawing = null;
+      whiteboard.ops.push(op);
+      wbRender();
+    }
+    if (event.pointerType === "touch") return;
+  }
+  if (whiteboard.panning) {
+    whiteboard.panning = null;
+    return;
+  }
+  if (!whiteboard.drawing) return;
+  const op = whiteboard.drawing;
+  whiteboard.drawing = null;
+  whiteboard.ops.push(op);
+  wbRender();
+}
+
+function docPointerCenter(points) {
+  const values = [...points.values()];
+  const a = values[0];
+  const b = values[1];
+  return {
+    x: (a.x + b.x) / 2,
+    y: (a.y + b.y) / 2,
+    dist: Math.hypot(a.x - b.x, a.y - b.y)
+  };
+}
+
+function docPointerDown(event) {
+  if (!documentView.activeId) return;
+  if (event.pointerType !== "touch") return;
+  documentView.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  const scroller = $("wbDocScroller");
+  try { scroller.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+  if (documentView.pointers.size === 1) {
+    documentView.gesture = {
+      mode: "single",
+      lastX: event.clientX,
+      lastY: event.clientY
+    };
+  } else if (documentView.pointers.size === 2) {
+    const center = docPointerCenter(documentView.pointers);
+    documentView.gesture = {
+      mode: "two",
+      startX: center.x,
+      startY: center.y,
+      startDist: Math.max(1, center.dist),
+      scrollTop: scroller.scrollTop,
+      scrollLeft: scroller.scrollLeft,
+      imageX: documentView.imageX,
+      imageY: documentView.imageY,
+      zoom: documentView.zoom
+    };
+  }
+  event.preventDefault();
+}
+
+function docPointerMove(event) {
+  if (!documentView.pointers.has(event.pointerId)) return;
+  documentView.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  const gesture = documentView.gesture;
+  const doc = activeDocument();
+  if (!gesture || !doc) return;
+  const scroller = $("wbDocScroller");
+  if (gesture.mode === "two" && documentView.pointers.size >= 2) {
+    const center = docPointerCenter(documentView.pointers);
+    const dx = center.x - gesture.startX;
+    const dy = center.y - gesture.startY;
+    if (doc.type === "image") {
+      const ratio = center.dist / gesture.startDist;
+      documentView.zoom = Math.max(0.5, Math.min(4, gesture.zoom * ratio));
+      documentView.imageX = gesture.imageX + dx;
+      documentView.imageY = gesture.imageY + dy;
+      applyDocumentZoom();
+    } else {
+      scroller.scrollTop = gesture.scrollTop - dy;
+      if (documentView.zoom > 1.001) scroller.scrollLeft = gesture.scrollLeft - dx;
+    }
+    event.preventDefault();
+    return;
+  }
+  if (gesture.mode === "single" && documentView.pointers.size === 1) {
+    const dy = event.clientY - gesture.lastY;
+    if (doc.type !== "image") scroller.scrollTop -= dy;
+    gesture.lastY = event.clientY;
+    event.preventDefault();
+  }
+}
+
+function docPointerUp(event) {
+  if (!documentView.pointers.has(event.pointerId)) return;
+  documentView.pointers.delete(event.pointerId);
+  const scroller = $("wbDocScroller");
+  try { scroller.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+  if (documentView.pointers.size === 1) {
+    const remaining = [...documentView.pointers.values()][0];
+    documentView.gesture = { mode: "single", lastX: remaining.x, lastY: remaining.y };
+  } else if (documentView.pointers.size === 0) {
+    documentView.gesture = null;
+  }
+  event.preventDefault();
+}
+
+function initWhiteboard() {
+  whiteboard.canvas = $("whiteboardCanvas");
+  if (!whiteboard.canvas) return;
+  whiteboard.ctx = whiteboard.canvas.getContext("2d");
+  resizeWhiteboard();
+  wbSetTool("pen");
+  whiteboard.canvas.addEventListener("pointerdown", wbPointerDown);
+  whiteboard.canvas.addEventListener("pointermove", wbPointerMove);
+  whiteboard.canvas.addEventListener("pointerup", wbPointerUp);
+  whiteboard.canvas.addEventListener("pointercancel", wbPointerUp);
+  whiteboard.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  whiteboard.canvas.addEventListener("wheel", (event) => {
+    if (whiteboard.fixed) return;
+    event.preventDefault();
+    const canvas = whiteboard.canvas;
+    const rect = canvas.getBoundingClientRect();
+    const mx = event.clientX - rect.left;
+    const my = event.clientY - rect.top;
+    const beforeX = (mx - whiteboard.view.x) / whiteboard.view.scale;
+    const beforeY = (my - whiteboard.view.y) / whiteboard.view.scale;
+    const nextScale = Math.max(0.35, Math.min(4, whiteboard.view.scale * (event.deltaY < 0 ? 1.1 : 0.9)));
+    whiteboard.view.scale = nextScale;
+    whiteboard.view.x = mx - beforeX * nextScale;
+    whiteboard.view.y = my - beforeY * nextScale;
+    wbRender();
+  }, { passive: false });
+  document.querySelectorAll(".wb-center .wb-btn").forEach((button) => {
+    button.classList.toggle("on", button.dataset.wbPanel === "pen");
+  });
+  document.querySelectorAll("[data-wb-panel]").forEach((button) => {
+    button.addEventListener("click", () => openWbPanel(button.dataset.wbPanel, button));
+  });
+  $("wbMore").addEventListener("click", () => openWbPanel("more", $("wbMore")));
+  $("wbHome").addEventListener("click", () => {
+    if (state.jwt) {
+      showDisplay();
+      if (!state.ws) startRealtime();
+      refreshState(true);
+    } else {
+      showLogin();
+    }
+  });
+  $("wbMinimize").addEventListener("click", () => desktop && desktop.minimizeToTray());
+  $("wbSave").addEventListener("click", () => saveCurrentContent());
+  $("wbOpenFile").addEventListener("click", () => openWbPanel("open", $("wbOpenFile")));
+  $("wbFileInput").addEventListener("change", async (event) => {
+    const file = event.target.files && event.target.files[0];
+    event.target.value = "";
+    if (file) await openDocumentFile(file);
+  });
+  for (const [id, key] of [["wbList", "list"], ["wbToc", "toc"]]) {
+    $(id).addEventListener("click", () => openWbPanel(key, $(id)));
+  }
+  $("wbPrev").addEventListener("click", () => {
+    if (activeDocument()) docGoPage(-1);
+    else openWbPanel("page", $("wbPrev"));
+  });
+  $("wbNext").addEventListener("click", () => {
+    if (activeDocument()) docGoPage(1);
+    else openWbPanel("page", $("wbNext"));
+  });
+  $("wbDocClose").addEventListener("click", () => showWhiteboardMode());
+  $("wbDocAnnotate").addEventListener("click", () => {
+    documentView.annotationMode = !documentView.annotationMode;
+    $("wbDocAnnotate").classList.toggle("on", documentView.annotationMode);
+    documentView.inkPages.forEach((ink) => {
+      if (!ink || !ink.canvas) return;
+      ink.canvas.style.pointerEvents = documentView.annotationMode ? "auto" : "none";
+    });
+  });
+  $("wbDocSave").addEventListener("click", () => saveCurrentContent());
+  $("wbDocScroller").addEventListener("pointerdown", docPointerDown);
+  $("wbDocScroller").addEventListener("pointermove", docPointerMove);
+  $("wbDocScroller").addEventListener("pointerup", docPointerUp);
+  $("wbDocScroller").addEventListener("pointercancel", docPointerUp);
+  $("wbDocScroller").addEventListener("scroll", () => {
+    if (!documentView.activeId || !documentView.pageEls.length) return;
+    const scroller = $("wbDocScroller");
+    const top = scroller.scrollTop + 30;
+    let index = 0;
+    documentView.pageEls.forEach((el, i) => { if (el.offsetTop <= top) index = i; });
+    if (index !== documentView.pageIndex) {
+      documentView.pageIndex = index;
+      docUpdateMeta();
+    }
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const pop = $("wbPopover");
+    if (!pop || pop.hidden) return;
+    if (!pop.contains(event.target) && !event.target.closest("[data-wb-panel],#wbMore")) closeWbPanel();
+  });
+  window.addEventListener("resize", resizeWhiteboard);
+}
+
 window.addEventListener("resize", scheduleHomeworkFit);
 
 async function init() {
   tickClock();
   setInterval(tickClock, 1000);
+  const hasWhiteboard = Boolean($("whiteboard"));
+  if (hasWhiteboard) {
+    initWhiteboard();
+    showWhiteboard();
+  }
   if (!desktop) {
     setLoginError("请通过班级小窝大屏客户端启动。");
     $("loginBtn").disabled = true;
@@ -852,11 +2350,13 @@ async function init() {
   $("appVersion").textContent = "客户端 v" + (config.version || "1.0.0");
   desktop.onUpdateStatus(handleUpdateStatus);
   desktop.checkUpdates();
-  if (state.server && state.accessToken) {
-    const ok = await loginWithToken({ silent: true });
-    if (!ok) showLogin();
-  } else {
-    showLogin();
+  if (!hasWhiteboard) {
+    if (state.server && state.accessToken) {
+      const ok = await loginWithToken({ silent: true });
+      if (!ok) showLogin();
+    } else {
+      showLogin();
+    }
   }
 }
 
@@ -873,6 +2373,11 @@ $("agreeClose").addEventListener("click", () => { $("agreementModal").hidden = t
 $("agreementModal").addEventListener("click", (event) => {
   if (event.target === $("agreementModal")) $("agreementModal").hidden = true;
 });
+const backBtn = $("backBtn");
+if (backBtn) backBtn.addEventListener("click", () => {
+  stopRealtime();
+  showWhiteboard();
+});
 $("minimizeBtn").addEventListener("click", () => desktop && desktop.minimizeToTray());
 $("switchBtn").addEventListener("click", () => {
   stopRealtime();
@@ -884,6 +2389,7 @@ $("switchBtn").addEventListener("click", () => {
   state.pendingNotifications = [];
   clearNotificationTimer();
   if (desktop) desktop.clearTimetable();
+  showWhiteboard();
   showLogin();
 });
 $("updateBtn").addEventListener("click", () => {
@@ -892,5 +2398,6 @@ $("updateBtn").addEventListener("click", () => {
 
 init().catch((error) => {
   setLoginError(String((error && error.message) || error));
+  showWhiteboard();
   showLogin();
 });
