@@ -7,7 +7,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use serde::{Deserialize, Serialize};
@@ -15,9 +15,10 @@ use serde_json::{json, Value};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, State, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use tauri_plugin_notification::NotificationExt;
 use tiny_http::{Header, Response, Server};
@@ -26,6 +27,10 @@ use tiny_http::{Header, Response, Server};
 struct SavedConfig {
     server: String,
     token: String,
+    #[serde(default)]
+    myscript_app_key: String,
+    #[serde(default)]
+    myscript_hmac_key: String,
 }
 
 struct AppState {
@@ -116,6 +121,7 @@ fn write_config(app: &AppHandle, config: &SavedConfig) -> Result<(), String> {
 }
 
 fn show_main_window(app: &AppHandle) {
+    hide_floating_window(app);
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_fullscreen(true);
@@ -125,6 +131,35 @@ fn show_main_window(app: &AppHandle) {
 
 fn hide_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    show_floating_window(app);
+}
+
+fn show_floating_window(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("floating") else { return; };
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    if let Some(monitor) = monitor {
+        let size = monitor.size();
+        let scale = monitor.scale_factor();
+        let width = (72.0 * scale).round() as i32;
+        let height = (72.0 * scale).round() as i32;
+        let side_margin = (24.0 * scale).round() as i32;
+        let bottom_margin = (84.0 * scale).round() as i32;
+        let x = size.width as i32 - width - side_margin;
+        let y = size.height as i32 - height - bottom_margin;
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+    }
+    let _ = window.set_always_on_top(true);
+    let _ = window.show();
+}
+
+fn hide_floating_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("floating") {
         let _ = window.hide();
     }
 }
@@ -254,6 +289,8 @@ fn get_config(app: AppHandle, state: State<'_, AppState>) -> Value {
     json!({
         "server": cfg.server,
         "token": cfg.token,
+        "myscriptAppKey": cfg.myscript_app_key,
+        "myscriptHmacKey": cfg.myscript_hmac_key,
         "version": app.package_info().version.to_string()
     })
 }
@@ -265,12 +302,26 @@ fn save_config(app: AppHandle, state: State<'_, AppState>, server: String, token
     if server.is_empty() || token.is_empty() {
         return Err("服务器地址和班级令牌不能为空".to_string());
     }
-    let cfg = SavedConfig { server, token };
+    let mut cfg = state.config.lock().map(|v| v.clone()).unwrap_or_default();
+    cfg.server = server;
+    cfg.token = token;
     write_config(&app, &cfg)?;
     if let Ok(mut guard) = state.config.lock() {
         *guard = cfg.clone();
     }
     Ok(json!({"ok": true, "server": cfg.server}))
+}
+
+#[tauri::command]
+fn save_math_config(app: AppHandle, state: State<'_, AppState>, app_key: String, hmac_key: String) -> Result<Value, String> {
+    let mut cfg = state.config.lock().map(|v| v.clone()).unwrap_or_default();
+    cfg.myscript_app_key = app_key.trim().to_string();
+    cfg.myscript_hmac_key = hmac_key.trim().to_string();
+    write_config(&app, &cfg)?;
+    if let Ok(mut guard) = state.config.lock() {
+        *guard = cfg.clone();
+    }
+    Ok(json!({"ok": true}))
 }
 
 #[tauri::command]
@@ -329,6 +380,90 @@ async fn api_request(payload: ApiRequest) -> ApiResponse {
     }
 }
 
+#[derive(Deserialize)]
+struct MathStroke {
+    x: Vec<f64>,
+    y: Vec<f64>,
+}
+
+#[tauri::command]
+async fn recognize_math(state: State<'_, AppState>, strokes: Vec<MathStroke>, width: u32, height: u32) -> Result<Value, String> {
+    let cfg = state.config.lock().map(|v| v.clone()).unwrap_or_default();
+    if cfg.myscript_app_key.is_empty() || cfg.myscript_hmac_key.is_empty() {
+        return Err("尚未配置手写识别服务（MyScript）密钥".to_string());
+    }
+    if strokes.is_empty() {
+        return Err("请先写下一个公式".to_string());
+    }
+
+    let strokes_json: Vec<Value> = strokes
+        .into_iter()
+        .map(|stroke| json!({ "x": stroke.x, "y": stroke.y, "pointerType": "PEN" }))
+        .collect();
+    let body = json!({
+        "type": "Text",
+        "textParameter": { "language": "en_US" },
+        "resultDetail": { "text": true, "latex": true },
+        "contentType": "Math",
+        "strokes": strokes_json,
+        "width": width.max(1),
+        "height": height.max(1)
+    });
+    let body_string = body.to_string();
+
+    let method = "POST";
+    let path = "/api/v4.0/iink/batch";
+    let content_type = "application/json";
+    let date = httpdate::fmt_http_date(SystemTime::now());
+    let to_sign = format!("{method}\n{path}\n{content_type}\n{date}\n{body_string}");
+    type HmacSha256 = Hmac<Sha256>;
+    let signature = match HmacSha256::new_from_slice(cfg.myscript_hmac_key.as_bytes()) {
+        Ok(mut mac) => {
+            mac.update(to_sign.as_bytes());
+            BASE64.encode(mac.finalize().into_bytes())
+        }
+        Err(error) => return Err(format!("密钥格式错误：{error}")),
+    };
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|error| error.to_string())?;
+    let result = client
+        .post("https://cloud.myscript.com/api/v4.0/iink/batch")
+        .header("Content-Type", content_type)
+        .header("Accept", "application/json")
+        .header("appKey", &cfg.myscript_app_key)
+        .header("hmac", &signature)
+        .header("Date", &date)
+        .body(body_string)
+        .send()
+        .await;
+
+    match result {
+        Ok(response) => {
+            let status = response.status();
+            let text = response.text().await.unwrap_or_default();
+            if !status.is_success() {
+                return Err(format!("识别服务返回 {status}：{}", text.chars().take(300).collect::<String>()));
+            }
+            let parsed: Value = serde_json::from_str(&text).map_err(|_| "识别结果解析失败".to_string())?;
+            let latex = parsed
+                .pointer("/result/latex")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .or_else(|| parsed.pointer("/latex").and_then(|v| v.as_str()).map(|s| s.to_string()));
+            let text_out = parsed
+                .pointer("/result/text")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string())
+                .or_else(|| parsed.get("label").and_then(|v| v.as_str()).map(|s| s.to_string()));
+            Ok(json!({"ok": true, "latex": latex, "text": text_out}))
+        }
+        Err(error) => Err(if error.is_timeout() { "识别服务连接超时".to_string() } else { error.to_string() }),
+    }
+}
+
 #[tauri::command]
 fn publish_timetable(state: State<'_, AppState>, payload: Value) -> bool {
     if payload.get("week").is_none() {
@@ -378,6 +513,12 @@ fn minimize_to_tray(app: AppHandle) {
 #[tauri::command]
 fn show_window(app: AppHandle) {
     show_main_window(&app);
+}
+
+#[tauri::command]
+fn open_whiteboard(app: AppHandle) {
+    show_main_window(&app);
+    let _ = app.emit("open-whiteboard", ());
 }
 
 #[tauri::command]
@@ -582,24 +723,31 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return;
+                }
                 let app = window.app_handle();
                 let quitting = app.try_state::<AppState>().map(|state| state.quitting.load(Ordering::SeqCst)).unwrap_or(false);
                 if !quitting {
                     api.prevent_close();
                     let _ = window.hide();
+                    show_floating_window(&app);
                 }
             }
         })
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
+            save_math_config,
             clear_config,
             api_request,
+            recognize_math,
             publish_timetable,
             clear_timetable,
             show_notification,
             minimize_to_tray,
             show_window,
+            open_whiteboard,
             quit_app,
             check_updates,
             install_update,

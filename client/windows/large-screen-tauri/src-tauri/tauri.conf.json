@@ -20,6 +20,20 @@
         "resizable": false,
         "decorations": false,
         "backgroundColor": "#fff8ef"
+      },
+      {
+        "label": "floating",
+        "title": "班级小窝",
+        "url": "floating.html",
+        "width": 72,
+        "height": 72,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "visible": false,
+        "backgroundColor": "#00000000"
       }
     ],
     "security": {

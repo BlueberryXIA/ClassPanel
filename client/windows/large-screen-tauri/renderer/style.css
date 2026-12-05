@@ -26,6 +26,16 @@ button,input{font:inherit}
 button{cursor:pointer}
 [hidden]{display:none!important}
 
+/* 关闭（叉）按钮：小窝登录卡与全屏总览 */
+.card-close,.display-close{
+  position:absolute;top:10px;right:10px;z-index:5;width:32px;height:32px;padding:0;
+  display:grid;place-items:center;border:1px solid #ecd8c9;border-radius:50%;
+  background:#fffdfa;color:#8a6f63;font-size:20px;font-weight:900;line-height:1;
+  cursor:pointer;transition:.15s;
+}
+.card-close:hover,.display-close:hover{background:#fff0e4;border-color:#ffb18b;color:#a75233}
+.display-close{position:static;top:auto;right:auto;flex:none;width:clamp(38px,2.6vw,58px);height:clamp(38px,2.6vw,58px);font-size:clamp(22px,1.6vw,34px);background:rgba(255,253,249,.92);box-shadow:0 8px 22px rgba(146,94,65,.16)}
+
 /* ============ 登录 ============ */
 .login-screen{position:relative;width:100%;height:100%;display:grid;place-items:center;padding:clamp(22px,2vw,60px);overflow:hidden}
 .login-glow{position:absolute;inset:8% 10%;border-radius:50%;background:radial-gradient(circle at 30% 20%,rgba(255,194,143,.22),transparent 58%),radial-gradient(circle at 78% 75%,rgba(144,211,174,.18),transparent 55%);filter:blur(20px);pointer-events:none}
@@ -228,6 +238,52 @@ button{cursor:pointer}
 .wb-swatch.on{box-shadow:0 0 0 3px #ff9a76}
 .wb-slider{width:100%;accent-color:#f47b4d;margin-top:10px}
 .wb-note{margin:8px 0 0;color:#9a8579;font-size:11px;line-height:1.6;font-weight:600}
+
+/* ============ 函数绘图（Desmos 风格） ============ */
+.wb-graph-toggles{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.wb-graph-toggle{flex:1 1 auto;min-width:0;padding:8px 9px!important;border-radius:999px!important}
+.wb-graph-toggle.on{background:#1f5c45!important;border-color:#1f5c45!important;color:#fff!important}
+.wb-graph-zoom{display:flex;align-items:center;gap:8px;margin:2px 0 8px}
+.wb-graph-zoom button{min-width:34px;padding:8px 12px!important;font-size:16px!important}
+.wb-graph-zoom span{flex:1;text-align:center;color:#806b60;font-size:12px;font-weight:800}
+.wb-graph-axis{display:flex;flex-direction:column;gap:6px;margin:2px 0 8px}
+.wb-graph-axis label{display:flex;align-items:center;gap:8px}
+.wb-graph-axis label>span{flex:none;min-width:82px;color:#6f564a;font-size:12px;font-weight:800}
+.wb-graph-axis input[type=color]{width:42px;height:28px;padding:0;border:1px solid #e4d2c2;border-radius:8px;background:#fff;cursor:pointer}
+.wb-graph-axis .wb-slider{flex:1;margin-top:0}
+.wb-graph-axis b{flex:none;min-width:40px;text-align:right;color:#806b60;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.wb-graph-functions{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.wb-graph-fn{display:flex;align-items:center;gap:8px;padding:7px 9px;border:1px solid #ecdbcc;border-radius:10px;background:#fffdfa}
+.wb-graph-fn i{width:14px;height:14px;border-radius:50%;flex:none}
+.wb-graph-fn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#5c4941;font-size:12px;font-weight:700}
+.wb-graph-fn button{width:24px;height:24px;padding:0!important;border-radius:50%!important;line-height:1;font-size:15px!important}
+.wb-graph-params{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.wb-graph-param{display:flex;align-items:center;gap:8px}
+.wb-graph-param span{flex:none;min-width:82px;color:#6f564a;font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+.wb-graph-param .wb-slider{margin-top:0;flex:1}
+
+.graph-modal{position:fixed;inset:0;z-index:160;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(20,16,13,.42);backdrop-filter:blur(3px)}
+.graph-modal[hidden]{display:none!important}
+.graph-dialog{width:min(460px,100%);padding:18px 18px 16px;border-radius:18px;border:1px solid #ead8c9;background:#fffdf9;box-shadow:0 24px 70px rgba(90,55,35,.28)}
+.graph-dialog h2{margin:0 0 8px;font-size:16px;font-weight:900;color:#4b3b35}
+.graph-tip{margin:0 0 12px;color:#9a8579;font-size:12px;line-height:1.6;font-weight:600}
+.graph-tip code{font-family:ui-monospace,Consolas,monospace;background:#f5ece3;color:#a75233;padding:1px 5px;border-radius:5px}
+.graph-dialog input{width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #e4d2c2;border-radius:11px;font-size:15px;color:#4b3b35;background:#fff;outline:none}
+.graph-dialog input:focus{border-color:#f47b4d;box-shadow:0 0 0 3px rgba(244,123,77,.16)}
+.graph-error{min-height:18px;margin:6px 0 0;color:#c0392b;font-size:12px;font-weight:700}
+.graph-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.graph-dialog-actions button{padding:9px 16px;border-radius:11px;border:1px solid #e4d2c2;background:#fff;color:#6f564a;font-size:13px;font-weight:800}
+.graph-dialog-actions button.primary{background:#f47b4d;border-color:#f47b4d;color:#fff}
+
+.write-dialog{width:min(560px,100%)}
+.write-canvas{display:block;width:100%;height:220px;box-sizing:border-box;border:1px solid #e4d2c2;border-radius:12px;background:#fff;touch-action:none;cursor:crosshair}
+.write-result{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.write-result-line{display:flex;align-items:center;gap:8px}
+.write-result-line span{flex:none;width:62px;color:#9a8579;font-size:12px;font-weight:800}
+.write-result-line code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Consolas,monospace;font-size:13px;background:#f5ece3;color:#a75233;padding:4px 8px;border-radius:6px}
+.write-result-line input{flex:1;min-width:0}
+.wb-text-input{width:100%;box-sizing:border-box;margin:4px 0;padding:9px 11px;border:1px solid #e4d2c2;border-radius:10px;font-size:12px;color:#4b3b35;background:#fff;outline:none}
+.wb-text-input:focus{border-color:#f47b4d}
 .wb-file-list{display:flex;flex-direction:column;gap:6px}
 .wb-file-row{padding:8px 10px;border:1px dashed #ead8c9;border-radius:9px;color:#806b60;font-size:12px;font-weight:700}
 /* 小窝登录浮层：覆盖原有全屏登录卡，仅在左下角弹出 */
@@ -299,6 +355,8 @@ button{cursor:pointer}
 .wb-doc-stage .pptx-preview-wrapper>div{background:#fff}
 /* 图片查看 */
 .wb-doc-image-wrap{width:100%;height:100%;min-height:calc(100vh - var(--wb-bar-h) - 120px);display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+.wb-doc-image-box{position:relative;flex:none;transform-origin:center center;will-change:transform;line-height:0}
+.wb-doc-image-box .wb-doc-image{display:block;max-width:none;max-height:none;width:100%;height:100%;object-fit:fill;transform-origin:center center;user-select:none;pointer-events:none}
 .wb-doc-image{max-width:100%;max-height:calc(100vh - var(--wb-bar-h) - 120px);object-fit:contain;transform-origin:center center;will-change:transform;user-select:none;pointer-events:none}
 .wb-doc-scroller.image-mode{touch-action:none;overflow:hidden}
 .wb-doc-scroller.image-mode .wb-doc-stage{height:100%;min-height:100%;padding:0}

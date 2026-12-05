@@ -27,6 +27,36 @@
       </div>
     </div>
     <div id="wbPopover" class="wb-popover" hidden></div>
+    <div id="graphModal" class="graph-modal" hidden>
+      <div class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
+        <h2 id="graphModalTitle">添加函数</h2>
+        <p class="graph-tip">输入 y = 表达式（<code>y=</code> 可省略），例如 <code>sin(a*x)</code>、<code>x^2</code>、<code>a*x+b</code></p>
+        <input id="graphFormulaInput" type="text" spellcheck="false" placeholder="例如：a*sin(b*x)" autocomplete="off">
+        <p id="graphFormulaError" class="graph-error"></p>
+        <div class="graph-dialog-actions">
+          <button id="graphFormulaCancel" type="button">取消</button>
+          <button id="graphFormulaOk" type="button" class="primary">添加</button>
+        </div>
+      </div>
+    </div>
+    <div id="writeModal" class="graph-modal" hidden>
+      <div class="graph-dialog write-dialog" role="dialog" aria-modal="true" aria-labelledby="writeModalTitle">
+        <h2 id="writeModalTitle">手写公式</h2>
+        <p class="graph-tip">用鼠标在下方写一个公式，点「识别」。若提示未配置密钥，请到「更多 → 设置」填写 MyScript 密钥。</p>
+        <canvas id="writeCanvas" class="write-canvas"></canvas>
+        <div id="writeResult" class="write-result" hidden>
+          <div class="write-result-line"><span>识别结果</span><code id="writeLatex"></code></div>
+          <div class="write-result-line"><span>绘图公式</span><input id="writeFormula" type="text" spellcheck="false" autocomplete="off"></div>
+        </div>
+        <p id="writeError" class="graph-error"></p>
+        <div class="graph-dialog-actions">
+          <button id="writeClear" type="button">清除</button>
+          <button id="writeCancel" type="button">取消</button>
+          <button id="writeRecognize" type="button" class="primary">识别</button>
+          <button id="writeApply" type="button" class="primary" hidden>应用并绘图</button>
+        </div>
+      </div>
+    </div>
     <div class="wb-bottom">
       <div class="wb-left">
         <button id="wbMore" class="wb-btn" type="button">更多</button>
@@ -40,6 +70,7 @@
         <button class="wb-btn" data-wb-panel="shape" type="button">图形</button>
         <button class="wb-btn" data-wb-panel="zoom" type="button">缩放</button>
         <button class="wb-btn" data-wb-panel="tools" type="button">工具</button>
+        <button class="wb-btn" data-wb-panel="graph" type="button">函数</button>
       </div>
       <div class="wb-right">
         <button id="wbSave" class="wb-btn" type="button">保存</button>
@@ -56,6 +87,7 @@
   <section id="login" class="login-screen whiteboard-login" hidden>
     <div class="login-glow"></div>
     <form id="loginForm" class="login-card" autocomplete="off">
+      <button id="loginClose" class="card-close" type="button" aria-label="关闭" title="关闭">×</button>
       <img class="login-logo" src="./assets/icon.png" alt="班级小窝">
       <p class="eyebrow">CLASS NEST · LARGE SCREEN</p>
       <h1>班级小窝</h1>
@@ -119,6 +151,7 @@
           <b id="clockText"></b>
         </div>
         <div id="connection" class="connection"><i></i><span>连接中</span></div>
+        <button id="displayClose" class="display-close" type="button" aria-label="关闭小窝" title="关闭">×</button>
       </div>
     </header>
 
@@ -177,6 +210,7 @@
   <script src="./vendor/pptx-viewer.umd.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
   <script src="./tauri-bridge.js"></script>
+  <script src="./graph.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

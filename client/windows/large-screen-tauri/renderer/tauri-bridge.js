@@ -12,6 +12,8 @@
     saveConfig: (payload) => invoke("save_config", { server: payload && payload.server, token: payload && payload.token }),
     clearConfig: () => invoke("clear_config"),
     apiRequest: (payload) => invoke("api_request", { payload }),
+    recognizeMath: (strokes, width, height) => invoke("recognize_math", { strokes, width, height }).catch((error) => ({ ok: false, error: String(error) })),
+    saveMathConfig: (appKey, hmacKey) => invoke("save_math_config", { appKey, hmacKey }),
     publishTimetable: (payload) => invoke("publish_timetable", { payload }),
     clearTimetable: () => invoke("clear_timetable"),
     showNotification: (payload) => invoke("show_notification", { payload }),
@@ -26,6 +28,10 @@
     onUpdateStatus: (callback) => {
       if (!listen) return Promise.resolve(() => {});
       return listen("update-status", (event) => callback(event.payload));
+    },
+    onOpenWhiteboard: (callback) => {
+      if (!listen) return Promise.resolve(() => {});
+      return listen("open-whiteboard", () => callback());
     }
   };
 })();
