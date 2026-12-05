@@ -108,6 +108,11 @@ export const TEACHER_SUBJECTS = ["语文","数学","英语","历史","物理","�
 export const TEACHER_ROLES = ["任课教师","班主任"];
 
 export const CHANGELOG = [
+{ date:"2026-12-05", ver:"v3.33", title:"白板 Ctrl 拖拽平移", items:[
+"无限白板支持按住 Ctrl 后用鼠标左键拖拽平移画布。",
+"保留右键、中键和 Alt 拖拽平移；双指平移不受影响。",
+"Tauri 客户端升级到 2.3.1。"
+]},
 { date:"2026-12-05", ver:"v3.32", title:"大屏文档批注与保存", items:[
 "PDF 改为按可视区域异步懒加载，打开大文件时只先渲染当前页面。",
 "PDF、Word、PPT 增加批注层，批注笔默认为红色。",

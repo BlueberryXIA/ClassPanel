@@ -2073,7 +2073,7 @@ function wbPointerDown(event) {
       return;
     }
   }
-  if (event.button === 1 || event.button === 2 || event.altKey) {
+  if (event.button === 1 || event.button === 2 || event.altKey || event.ctrlKey || event.metaKey) {
     event.preventDefault();
     if (whiteboard.fixed) return;
     whiteboard.panning = { startX: event.clientX, startY: event.clientY, originX: whiteboard.view.x, originY: whiteboard.view.y };

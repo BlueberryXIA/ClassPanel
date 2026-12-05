@@ -57,7 +57,7 @@ npx tauri build
 产物：
 
 ```text
-src-tauri/target/release/bundle/nsis/班级小窝大屏_2.3.0_x64-setup.exe
+src-tauri/target/release/bundle/nsis/班级小窝大屏_2.3.1_x64-setup.exe
 ```
 
 Linux 交叉构建使用 `cargo-xwin`：
@@ -75,7 +75,7 @@ npx tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc
 
 ```text
 backend/client-updates/tauri-latest.json
-backend/client-updates/ClassNest-LargeScreen-Tauri-Setup-2.3.0.exe
+backend/client-updates/ClassNest-LargeScreen-Tauri-Setup-2.3.1.exe
 ```
 
 `tauri-latest.json` 包含版本、下载地址和 SHA-256。客户端从登录服务器检查并下载安装包。
@@ -122,7 +122,7 @@ cp -a --no-preserve=ownership "$srcdir/data/." "$pkgdir/"
 最终产物：
 
 ```text
-dist/linux/ClassNest-LargeScreen_2.3.0_amd64.deb
-dist/linux/ClassNest-LargeScreen-2.3.0-1.x86_64.rpm
-dist/linux/class-nest-large-screen-bin-2.3.0-1-x86_64.pkg.tar.zst
+dist/linux/ClassNest-LargeScreen_2.3.1_amd64.deb
+dist/linux/ClassNest-LargeScreen-2.3.1-1.x86_64.rpm
+dist/linux/class-nest-large-screen-bin-2.3.1-1-x86_64.pkg.tar.zst
 ```

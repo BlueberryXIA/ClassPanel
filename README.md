@@ -447,9 +447,9 @@ Tauri 2 版本源码位于 [`client/windows/large-screen-tauri`](client/windows/
 
 安装包：
 
-[ClassNest-LargeScreen-Tauri-Setup-2.3.0.exe](client/windows/large-screen-tauri/dist/ClassNest-LargeScreen-Tauri-Setup-2.3.0.exe)
+[ClassNest-LargeScreen-Tauri-Setup-2.3.1.exe](client/windows/large-screen-tauri/dist/ClassNest-LargeScreen-Tauri-Setup-2.3.1.exe)
 
-Linux 安装包：[deb](client/windows/large-screen-tauri/dist/linux/ClassNest-LargeScreen_2.3.0_amd64.deb)、[rpm](client/windows/large-screen-tauri/dist/linux/ClassNest-LargeScreen-2.3.0-1.x86_64.rpm)、[pkg.tar.zst](client/windows/large-screen-tauri/dist/linux/class-nest-large-screen-bin-2.3.0-1-x86_64.pkg.tar.zst)
+Linux 安装包：[deb](client/windows/large-screen-tauri/dist/linux/ClassNest-LargeScreen_2.3.1_amd64.deb)、[rpm](client/windows/large-screen-tauri/dist/linux/ClassNest-LargeScreen-2.3.1-1.x86_64.rpm)、[pkg.tar.zst](client/windows/large-screen-tauri/dist/linux/class-nest-large-screen-bin-2.3.1-1-x86_64.pkg.tar.zst)
 
 开发运行：
 
@@ -663,7 +663,7 @@ MySQL 8.4 默认可能已禁用该插件，此时请使用上面的 `DB_ALLOW_PU
 
 ## 更新日志
 
-完整版本记录见应用内「开发」页；当前为 `v3.32`：
+完整版本记录见应用内「开发」页；当前为 `v3.33`：
 
 - 前后端分离：React + Vite + MUI 前端，Express + MySQL Community 后端。
 - 多班级与总管理员控制台。
