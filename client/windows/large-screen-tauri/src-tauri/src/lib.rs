@@ -655,6 +655,25 @@ fn quit_app(app: AppHandle, state: State<'_, AppState>) {
 }
 
 #[tauri::command]
+async fn confirm_quit_app(app: AppHandle) {
+    let quitting = app.state::<AppState>().quitting.clone();
+    let confirmed = tauri::async_runtime::spawn_blocking(|| {
+        rfd::MessageDialog::new()
+            .set_title("退出雪屋")
+            .set_description("确定要关闭程序吗？")
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes
+    })
+    .await
+    .unwrap_or(false);
+    if confirmed {
+        quitting.store(true, Ordering::SeqCst);
+        app.exit(0);
+    }
+}
+
+#[tauri::command]
 fn expand_floating(app: AppHandle) {
     let Some(window) = app.get_webview_window("floating") else { return; };
     let scale = window.scale_factor().unwrap_or(1.0);
@@ -925,6 +944,7 @@ pub fn run() {
             open_overlay,
             close_overlay,
             quit_app,
+            confirm_quit_app,
             check_updates,
             install_update,
             open_file_dialog,

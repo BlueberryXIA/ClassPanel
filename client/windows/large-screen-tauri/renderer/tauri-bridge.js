@@ -24,6 +24,7 @@
     expandFloating: () => invoke("expand_floating"),
     collapseFloating: () => invoke("collapse_floating"),
     quit: () => invoke("quit_app"),
+    confirmQuit: () => invoke("confirm_quit_app"),
     checkUpdates: () => invoke("check_updates"),
     installUpdate: () => invoke("install_update"),
     openFile: () => invoke("open_file_dialog"),

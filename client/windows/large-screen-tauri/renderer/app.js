@@ -52,6 +52,7 @@ const whiteboard = {
   fixed: false,
   view: { x: 0, y: 0, scale: 1 },
   drawing: null,
+  lastRaw: null,
   panning: null,
   pointerId: null,
   pointers: new Map(),
@@ -139,7 +140,7 @@ const DEFAULT_CONFIG = {
     homeIconBg: "#dad3c6"
   },
   brush: { color: "#585e71", width: 2, pressureEnabled: false, pressureCoeff: 1.05, speedEnabled: true, speedCoeff: 0.3, smoothing: 0.05 },
-  graph: { showDots: false, axisColor: "#585e71", axisWidth: 2 }
+  graph: { showDots: false, axisColor: "#585e71", axisWidth: 2, showGrid: false, showNumbers: false }
 };
 
 let appConfig = loadConfig();
@@ -178,6 +179,8 @@ function applyUiConfig() {
   root.style.setProperty("--wb-accent", appConfig.ui.accent);
   root.style.setProperty("--wb-accent-soft", hexToRgba(appConfig.ui.accent, 0.14));
   root.style.setProperty("--wb-accent-ring", hexToRgba(appConfig.ui.accent, 0.9));
+  root.style.setProperty("--wb-accent-shadow", hexToRgba(appConfig.ui.accent, 0.28));
+  root.style.setProperty("--wb-accent-shadow-strong", hexToRgba(appConfig.ui.accent, 0.36));
   root.style.setProperty("--wb-bar-bg", appConfig.ui.toolbarBg);
   root.style.setProperty("--wb-text", appConfig.ui.text);
   root.style.setProperty("--wb-bg", appConfig.ui.homeBg);
@@ -185,6 +188,8 @@ function applyUiConfig() {
   root.style.setProperty("--wb-icon", appConfig.ui.icon);
   root.style.setProperty("--wb-icon-inv", appConfig.ui.iconInv);
   root.style.setProperty("--wb-title", appConfig.ui.title);
+  root.style.setProperty("--muted", hexToRgba(appConfig.ui.text, 0.6));
+  root.style.setProperty("--ink-2", hexToRgba(appConfig.ui.text, 0.8));
   root.style.setProperty("--wb-home-bg", appConfig.ui.homeIconBg);
   root.style.setProperty("--wb-home-shadow", hexToRgba(appConfig.ui.homeIconBg, 0.32));
   root.style.setProperty("--wb-home-contrast", luminanceOf(appConfig.ui.homeIconBg) < 0.75 ? "#ffffff" : "#3d2f29");
@@ -208,9 +213,42 @@ function applyGraphConfig() {
     window.ClassNestGraph.configure({
       showDots: !!appConfig.graph.showDots,
       axisColor: appConfig.graph.axisColor,
-      axisWidth: appConfig.graph.axisWidth
+      axisWidth: appConfig.graph.axisWidth,
+      showGrid: !!appConfig.graph.showGrid,
+      showNumbers: !!appConfig.graph.showNumbers
     });
   }
+}
+
+function applyBrushConfigToDocument() {
+  if (!activeDocument()) return;
+  const b = appConfig.brush;
+  documentView.annotationWidth = b.width;
+  documentView.annotationPressureEnabled = !!b.pressureEnabled;
+  documentView.annotationPressureCoeff = b.pressureCoeff;
+  documentView.annotationSpeedEnabled = !!b.speedEnabled;
+  documentView.annotationSpeedCoeff = b.speedCoeff;
+  documentView.annotationSmoothing = b.smoothing;
+}
+
+function applyGraphConfigToActive(key, val) {
+  const g = window.ClassNestGraph;
+  if (!g || typeof g.active !== "function" || !g.active()) return;
+  if (key === "showDots") g.showDots = !!val;
+  else if (key === "showGrid") g.showGrid = !!val;
+  else if (key === "showNumbers") g.showNumbers = !!val;
+  else if (key === "axisWidth") g.axisWidth = val;
+}
+
+function updateConfigValueLabel(input, path, val) {
+  const label = input.closest("label");
+  const el = label ? label.querySelector("[data-wb-val]") : null;
+  if (!el) return;
+  if (path === "brush:width" || path === "graph:axisWidth") el.textContent = val + "px";
+  else if (path === "brush:pressureCoeff") el.textContent = Number(val).toFixed(2);
+  else if (path === "brush:speedCoeff") el.textContent = Number(val).toFixed(2);
+  else if (path === "brush:smoothing") el.textContent = Math.round(val * 100) + "%";
+  else el.textContent = String(val);
 }
 
 function applyAllConfig() {
@@ -269,6 +307,8 @@ function applyImportedConfig(ini) {
   }
   if (c.graph) {
     if (c.graph.showDots !== undefined) cfg.graph.showDots = c.graph.showDots === "1" || c.graph.showDots === "true";
+    if (c.graph.showGrid !== undefined) cfg.graph.showGrid = c.graph.showGrid === "1" || c.graph.showGrid === "true";
+    if (c.graph.showNumbers !== undefined) cfg.graph.showNumbers = c.graph.showNumbers === "1" || c.graph.showNumbers === "true";
     if (isColor(c.graph.axisColor)) cfg.graph.axisColor = c.graph.axisColor;
     const aw = Number(c.graph.axisWidth);
     if (!Number.isNaN(aw)) cfg.graph.axisWidth = aw;
@@ -1173,13 +1213,15 @@ function strokeWidth(base, pressure, speed, opts) {
 }
 
 function smoothPenPoint(prev, raw, amount) {
+  if (!raw) return raw;
   if (!amount || !prev) return raw;
   const k = 1 - amount;
   const point = {
     x: prev.x + (raw.x - prev.x) * k,
-    y: prev.y + (raw.y - prev.y) * k
+    y: prev.y + (raw.y - prev.y) * k,
+    w: raw.w,
+    t: raw.t
   };
-  if (typeof raw.w === "number") point.w = raw.w;
   return point;
 }
 
@@ -1984,12 +2026,26 @@ function applyDocumentZoom() {
   docUpdateMeta();
 }
 
+function wbZoomTo(nextScale, anchorX, anchorY) {
+  const s = Math.max(0.35, Math.min(4, nextScale));
+  const canvas = whiteboard.canvas;
+  if (!canvas) { whiteboard.view.scale = s; return; }
+  const rect = canvas.getBoundingClientRect();
+  const ax = anchorX === undefined ? rect.width / 2 : anchorX;
+  const ay = anchorY === undefined ? rect.height / 2 : anchorY;
+  const wx = (ax - whiteboard.view.x) / whiteboard.view.scale;
+  const wy = (ay - whiteboard.view.y) / whiteboard.view.scale;
+  whiteboard.view.scale = s;
+  whiteboard.view.x = ax - wx * s;
+  whiteboard.view.y = ay - wy * s;
+  wbRender();
+}
+
 function setDocumentZoom(value) {
   const doc = activeDocument();
   const next = Math.max(0.5, Math.min(4, value));
   if (!doc) {
-    whiteboard.view.scale = next;
-    wbRender();
+    wbZoomTo(next);
     updateZoomSlider();
     return;
   }
@@ -2487,6 +2543,7 @@ function inkPointerDown(event, ink) {
     width: whiteboard.tool === "eraser" ? documentView.annotationEraserWidth : documentView.annotationWidth,
     points: [point]
   };
+  ink.lastRaw = { x: point.x, y: point.y, t: point.t };
   ink.ops.push(ink.drawing);
   ink.canvas.setPointerCapture(event.pointerId);
   if (whiteboard.tool === "eraser") ink.eraserCursor = inkPoint(event, ink);
@@ -2505,9 +2562,12 @@ function inkPointerMove(event, ink) {
   const point = inkPoint(event, ink);
   if (ink.drawing.type === "pen") {
     const prev = ink.drawing.points[ink.drawing.points.length - 1];
-    const dt = point.t - prev.t;
-    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
-    point.w = strokeWidth(documentView.annotationWidth, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    const base = ink.lastRaw || prev;
+    const rawDt = point.t - base.t;
+    const dt = rawDt > 0 ? rawDt : 1;
+    const dist = Math.hypot(point.x - base.x, point.y - base.y);
+    point.w = strokeWidth(documentView.annotationWidth, event.pressure, dist / dt, strokeWidthOptions());
+    ink.lastRaw = point;
     ink.drawing.points.push(smoothPenPoint(prev, point, documentView.annotationSmoothing));
   } else {
     ink.drawing.points.push(point);
@@ -2519,6 +2579,7 @@ function inkPointerMove(event, ink) {
 function inkPointerUp(event, ink) {
   if (!ink.drawing) return;
   ink.drawing = null;
+  ink.lastRaw = null;
   try { ink.canvas.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
 }
 
@@ -2529,7 +2590,7 @@ function createInkLayer(pageEl, index) {
   canvas.className = "wb-ink-layer";
   canvas.style.pointerEvents = documentView.annotationMode ? "auto" : "none";
   pageEl.append(canvas);
-  const ink = { canvas, ctx: canvas.getContext("2d"), dpr: 1, ops: [], drawing: null, pageWidth: 1, pageHeight: 1, index, eraserCursor: null };
+  const ink = { canvas, ctx: canvas.getContext("2d"), dpr: 1, ops: [], drawing: null, lastRaw: null, pageWidth: 1, pageHeight: 1, index, eraserCursor: null };
   canvas.addEventListener("pointerdown", (event) => inkPointerDown(event, ink));
   canvas.addEventListener("pointermove", (event) => inkPointerMove(event, ink));
   canvas.addEventListener("pointerup", (event) => inkPointerUp(event, ink));
@@ -2873,20 +2934,28 @@ function bindWbPanelActions(pop, anchor) {
     openWbPanel(anchor.dataset.wbPanel, anchor);
   }));
   pop.querySelectorAll('[data-wb-width]').forEach((button) => button.addEventListener('click', () => {
-    if (activeDocument()) documentView.annotationWidth = Number(button.dataset.wbWidth);
-    else whiteboard.width = Number(button.dataset.wbWidth);
+    const value = Number(button.dataset.wbWidth);
+    if (activeDocument()) documentView.annotationWidth = value;
+    else whiteboard.width = value;
+    appConfig.brush.width = value;
+    saveAppConfig();
     openWbPanel(anchor.dataset.wbPanel, anchor);
   }));
   const width = pop.querySelector('[data-wb-width-range]');
   if (width) width.addEventListener('input', () => {
-    if (activeDocument()) documentView.annotationWidth = Number(width.value);
-    else whiteboard.width = Number(width.value);
+    const value = Number(width.value);
+    if (activeDocument()) documentView.annotationWidth = value;
+    else whiteboard.width = value;
+    appConfig.brush.width = value;
+    saveAppConfig();
   });
   const smoothingRange = pop.querySelector('[data-wb-smoothing-range]');
   if (smoothingRange) smoothingRange.addEventListener('input', () => {
     const value = Number(smoothingRange.value);
     if (activeDocument()) documentView.annotationSmoothing = value;
     else whiteboard.smoothing = value;
+    appConfig.brush.smoothing = value;
+    saveAppConfig();
     const note = pop.querySelector('[data-wb-smoothing-note]');
     if (note) note.textContent = "防抖（平滑）：" + Math.round(value * 100) + "%";
   });
@@ -2896,12 +2965,16 @@ function bindWbPanelActions(pop, anchor) {
     pressureToggle.addEventListener('change', () => {
       if (activeDocument()) documentView.annotationPressureEnabled = pressureToggle.checked;
       else whiteboard.pressureEnabled = pressureToggle.checked;
+      appConfig.brush.pressureEnabled = pressureToggle.checked;
+      saveAppConfig();
       pressureCoeff.disabled = !pressureToggle.checked;
     });
     pressureCoeff.addEventListener('input', () => {
       const value = Number(pressureCoeff.value);
       if (activeDocument()) documentView.annotationPressureCoeff = value;
       else whiteboard.pressureCoeff = value;
+      appConfig.brush.pressureCoeff = value;
+      saveAppConfig();
       const note = pop.querySelector('[data-wb-pressure-note]');
       if (note) note.textContent = "压感系数：" + value.toFixed(2);
     });
@@ -2912,12 +2985,16 @@ function bindWbPanelActions(pop, anchor) {
     speedToggle.addEventListener('change', () => {
       if (activeDocument()) documentView.annotationSpeedEnabled = speedToggle.checked;
       else whiteboard.speedEnabled = speedToggle.checked;
+      appConfig.brush.speedEnabled = speedToggle.checked;
+      saveAppConfig();
       speedCoeff.disabled = !speedToggle.checked;
     });
     speedCoeff.addEventListener('input', () => {
       const value = Number(speedCoeff.value);
       if (activeDocument()) documentView.annotationSpeedCoeff = value;
       else whiteboard.speedCoeff = value;
+      appConfig.brush.speedCoeff = value;
+      saveAppConfig();
       const note = pop.querySelector('[data-wb-speed-note]');
       if (note) note.textContent = "速度系数：" + value.toFixed(1);
     });
@@ -2945,7 +3022,7 @@ function bindWbPanelActions(pop, anchor) {
     else if (action === 'settings') openWbPanel('settings', anchor);
     else if (action === 'config') openWbPanel('config', anchor);
     else if (action === 'save-math-keys') { saveMathKeys(pop, anchor); }
-    else if (action === 'quit') desktop && desktop.quit();
+    else if (action === 'quit') requestQuit();
     else if (action === 'check') desktop && desktop.checkUpdates();
     else if (action === 'undo') { wbUndo(); closeWbPanel(); }
     else if (action === 'redo') { wbRedo(); closeWbPanel(); }
@@ -2968,6 +3045,8 @@ function bindWbPanelActions(pop, anchor) {
     if (action === 'move-origin') { startGraphOriginMove(); return; }
     if (action === 'toggle-grid') g.enabled = !g.enabled;
     else if (action === 'toggle-dots') g.showDots = !g.showDots;
+    else if (action === 'toggle-squares') g.showGrid = !g.showGrid;
+    else if (action === 'toggle-numbers') g.showNumbers = !g.showNumbers;
     else if (action === 'zoom-in') g.scale = Math.min(400, g.scale * 1.25);
     else if (action === 'zoom-out') g.scale = Math.max(10, g.scale / 1.25);
     else if (action === 'reset') { g.scale = 80; }
@@ -3063,9 +3142,23 @@ function bindWbPanelActions(pop, anchor) {
       if (input.type === "checkbox") val = input.checked;
       else if (input.type === "range" || input.type === "number") val = Number(input.value);
       else val = input.value;
-      if (input.dataset.wbConfigUi) appConfig.ui[input.dataset.wbConfigUi] = val;
-      else if (input.dataset.wbConfigBrush) appConfig.brush[input.dataset.wbConfigBrush] = val;
-      else if (input.dataset.wbConfigGraph) appConfig.graph[input.dataset.wbConfigGraph] = val;
+      if (input.dataset.wbConfigUi) {
+        appConfig.ui[input.dataset.wbConfigUi] = val;
+        applyUiConfig();
+      } else if (input.dataset.wbConfigBrush) {
+        const key = input.dataset.wbConfigBrush;
+        appConfig.brush[key] = val;
+        applyBrushConfig();
+        applyBrushConfigToDocument();
+        updateConfigValueLabel(input, "brush:" + key, val);
+      } else if (input.dataset.wbConfigGraph) {
+        const key = input.dataset.wbConfigGraph;
+        appConfig.graph[key] = val;
+        applyGraphConfig();
+        applyGraphConfigToActive(key, val);
+        updateConfigValueLabel(input, "graph:" + key, val);
+      }
+      wbRender();
     };
     input.addEventListener("input", apply);
     input.addEventListener("change", apply);
@@ -3443,17 +3536,19 @@ function settingsPanelHtml() {
   html += '<button class="wb-pop-main" data-wb-color-menu>调色</button>';
   html += '<p class="wb-note">笔刷</p>';
   html += '<div class="wb-graph-params">' +
-    '<label class="wb-config-row"><span>粗细 <b>' + c.brush.width + 'px</b></span><input class="wb-slider" type="range" min="1" max="30" value="' + c.brush.width + '" data-wb-config-brush="width"></label>' +
+    '<label class="wb-config-row"><span>粗细 <b data-wb-val="brush:width">' + c.brush.width + 'px</b></span><input class="wb-slider" type="range" min="0.5" max="30" step="0.25" value="' + c.brush.width + '" data-wb-config-brush="width"></label>' +
     '<label class="wb-check"><input type="checkbox" data-wb-config-brush="pressureEnabled"' + (c.brush.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
-    '<label class="wb-config-row"><span>压感系数</span><input class="wb-slider" type="range" min="0" max="2" step="0.05" value="' + c.brush.pressureCoeff + '" data-wb-config-brush="pressureCoeff"></label>' +
+    '<label class="wb-config-row"><span>压感系数 <b data-wb-val="brush:pressureCoeff">' + Number(c.brush.pressureCoeff).toFixed(2) + '</b></span><input class="wb-slider" type="range" min="0" max="2" step="0.01" value="' + c.brush.pressureCoeff + '" data-wb-config-brush="pressureCoeff"></label>' +
     '<label class="wb-check"><input type="checkbox" data-wb-config-brush="speedEnabled"' + (c.brush.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
-    '<label class="wb-config-row"><span>速度系数</span><input class="wb-slider" type="range" min="0" max="5" step="0.1" value="' + c.brush.speedCoeff + '" data-wb-config-brush="speedCoeff"></label>' +
-    '<label class="wb-config-row"><span>防抖（平滑）</span><input class="wb-slider" type="range" min="0" max="0.9" step="0.05" value="' + c.brush.smoothing + '" data-wb-config-brush="smoothing"></label>' +
+    '<label class="wb-config-row"><span>速度系数 <b data-wb-val="brush:speedCoeff">' + Number(c.brush.speedCoeff).toFixed(2) + '</b></span><input class="wb-slider" type="range" min="0" max="5" step="0.02" value="' + c.brush.speedCoeff + '" data-wb-config-brush="speedCoeff"></label>' +
+    '<label class="wb-config-row"><span>防抖（平滑） <b data-wb-val="brush:smoothing">' + Math.round(c.brush.smoothing * 100) + '%</b></span><input class="wb-slider" type="range" min="0" max="0.9" step="0.02" value="' + c.brush.smoothing + '" data-wb-config-brush="smoothing"></label>' +
     '</div>';
   html += '<p class="wb-note">函数</p>';
   html += '<div class="wb-graph-params">' +
     '<label class="wb-check"><input type="checkbox" data-wb-config-graph="showDots"' + (c.graph.showDots ? ' checked' : '') + '> 单位打点</label>' +
-    '<label class="wb-config-row"><span>轴粗细 <b>' + c.graph.axisWidth + 'px</b></span><input class="wb-slider" type="range" min="1" max="8" step="0.5" value="' + c.graph.axisWidth + '" data-wb-config-graph="axisWidth"></label>' +
+    '<label class="wb-check"><input type="checkbox" data-wb-config-graph="showGrid"' + (c.graph.showGrid ? ' checked' : '') + '> 方格</label>' +
+    '<label class="wb-check"><input type="checkbox" data-wb-config-graph="showNumbers"' + (c.graph.showNumbers ? ' checked' : '') + '> 数字</label>' +
+    '<label class="wb-config-row"><span>轴粗细 <b data-wb-val="graph:axisWidth">' + c.graph.axisWidth + 'px</b></span><input class="wb-slider" type="range" min="1" max="8" step="0.5" value="' + c.graph.axisWidth + '" data-wb-config-graph="axisWidth"></label>' +
     '</div>';
   html += '<label class="wb-check"><input type="checkbox" data-wb-config-ui="showLabels"' + (c.ui.showLabels ? ' checked' : '') + '> 工具栏显示文字</label>';
   html += '<label class="wb-check"><input type="checkbox" data-wb-config-ui="showFeatureNotes"' + (c.ui.showFeatureNotes ? ' checked' : '') + '> 显示功能说明</label>';
@@ -3495,16 +3590,16 @@ function openWbPanel(key, anchor) {
     const smoothing = activeDocument() ? documentView.annotationSmoothing : whiteboard.smoothing;
     const opt = strokeWidthOptions();
     html = '<h3>画笔</h3>' + wbColorRow() +
-      '<input class="wb-slider" data-wb-width-range type="range" min="1" max="30" value="' + penWidth + '">' +
+      '<input class="wb-slider" data-wb-width-range type="range" min="0.5" max="30" step="0.25" value="' + penWidth + '">' +
       '<p class="wb-note">当前粗细：' + penWidth + ' px</p>' +
-      '<input class="wb-slider" data-wb-smoothing-range type="range" min="0" max="0.9" step="0.05" value="' + smoothing + '">' +
+      '<input class="wb-slider" data-wb-smoothing-range type="range" min="0" max="0.9" step="0.02" value="' + smoothing + '">' +
       '<p class="wb-note" data-wb-smoothing-note>防抖（平滑）：' + Math.round(smoothing * 100) + '%</p>' +
       '<label class="wb-check"><input type="checkbox" data-wb-pressure-toggle' + (opt.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
-      '<input class="wb-slider" data-wb-pressure-coeff type="range" min="0" max="2" step="0.05" value="' + opt.pressureCoeff + '"' + (opt.pressureEnabled ? '' : ' disabled') + '>' +
+      '<input class="wb-slider" data-wb-pressure-coeff type="range" min="0" max="2" step="0.01" value="' + opt.pressureCoeff + '"' + (opt.pressureEnabled ? '' : ' disabled') + '>' +
       '<p class="wb-note" data-wb-pressure-note>压感系数：' + opt.pressureCoeff.toFixed(2) + '</p>' +
       '<label class="wb-check"><input type="checkbox" data-wb-speed-toggle' + (opt.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
-      '<input class="wb-slider" data-wb-speed-coeff type="range" min="0" max="5" step="0.1" value="' + opt.speedCoeff + '"' + (opt.speedEnabled ? '' : ' disabled') + '>' +
-      '<p class="wb-note" data-wb-speed-note>速度系数：' + opt.speedCoeff.toFixed(1) + '</p>';
+      '<input class="wb-slider" data-wb-speed-coeff type="range" min="0" max="5" step="0.02" value="' + opt.speedCoeff + '"' + (opt.speedEnabled ? '' : ' disabled') + '>' +
+      '<p class="wb-note" data-wb-speed-note>速度系数：' + opt.speedCoeff.toFixed(2) + '</p>';
     wbSetTool('pen');
   } else if (key === "eraser") {
     const eraserWidth = activeDocument() ? documentView.annotationEraserWidth : whiteboard.eraserWidth;
@@ -3645,6 +3740,7 @@ function wbPointerDown(event) {
   } else {
     if (whiteboard.tool === "pen") point.w = strokeWidth(whiteboard.width, event.pressure, 0, strokeWidthOptions());
     whiteboard.drawing = { type: whiteboard.tool === "eraser" ? "eraser" : "pen", color: whiteboard.color, width: whiteboard.tool === "eraser" ? whiteboard.eraserWidth : whiteboard.width, points: [point] };
+    whiteboard.lastRaw = { x: point.x, y: point.y, t: point.t };
   }
   whiteboard.redo = [];
   canvas.setPointerCapture(event.pointerId);
@@ -3731,9 +3827,12 @@ function wbPointerMove(event) {
     whiteboard.drawing.y2 = point.y;
   } else if (whiteboard.drawing.type === "pen") {
     const prev = whiteboard.drawing.points[whiteboard.drawing.points.length - 1];
-    const dt = point.t - prev.t;
-    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
-    point.w = strokeWidth(whiteboard.width, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    const base = whiteboard.lastRaw || prev;
+    const rawDt = point.t - base.t;
+    const dt = rawDt > 0 ? rawDt : 1;
+    const dist = Math.hypot(point.x - base.x, point.y - base.y) * whiteboard.view.scale;
+    point.w = strokeWidth(whiteboard.width, event.pressure, dist / dt, strokeWidthOptions());
+    whiteboard.lastRaw = point;
     whiteboard.drawing.points.push(smoothPenPoint(prev, point, whiteboard.smoothing));
   } else {
     whiteboard.drawing.points.push(point);
@@ -3742,6 +3841,7 @@ function wbPointerMove(event) {
 }
 
 function wbPointerUp(event) {
+  whiteboard.lastRaw = null;
   if (whiteboard.graphMode === "framing") {
     const start = whiteboard.frameStart;
     const cur = whiteboard.frameCurrent || wbPoint(event);
@@ -3940,8 +4040,16 @@ function updateZoomSlider() {
 function setZoomFromSlider(value) {
   const next = Math.max(0.35, Math.min(4, Number(value) / 100));
   if (activeDocument()) setDocumentZoom(next);
-  else { whiteboard.view.scale = next; wbRender(); }
+  else wbZoomTo(next);
   updateZoomSlider();
+}
+
+function requestQuit() {
+  if (desktop && typeof desktop.confirmQuit === "function") {
+    desktop.confirmQuit().catch(() => {});
+  } else if (desktop && typeof desktop.quit === "function") {
+    desktop.quit();
+  }
 }
 
 function initWhiteboard() {
@@ -4000,7 +4108,7 @@ function initWhiteboard() {
     }
   });
   $("wbMinimize").addEventListener("click", () => desktop && desktop.minimizeToTray());
-  $("wbClose").addEventListener("click", () => desktop && desktop.quit());
+  $("wbClose").addEventListener("click", () => requestQuit());
   $("wbUndo").addEventListener("click", () => { wbUndo(); });
   $("wbRedo").addEventListener("click", () => { wbRedo(); });
   $("wbClearBtn").addEventListener("click", () => { wbClear(); });
