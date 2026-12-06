@@ -15,7 +15,7 @@ use serde_json::{json, Value};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, Manager, PhysicalPosition, State, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WindowEvent,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
 use hmac::{Hmac, Mac};
@@ -138,6 +138,9 @@ fn hide_main_window(app: &AppHandle) {
 
 fn show_floating_window(app: &AppHandle) {
     let Some(window) = app.get_webview_window("floating") else { return; };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let collapsed = (72.0 * scale).round() as u32;
+    let _ = window.set_size(PhysicalSize::new(collapsed, collapsed));
     let monitor = window
         .current_monitor()
         .ok()
@@ -256,6 +259,19 @@ async fn open_file_dialog() -> Result<Option<NativeFile>, String> {
 }
 
 #[tauri::command]
+async fn open_config_dialog() -> Result<Option<String>, String> {
+    let result = tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .add_filter("配置文件", &["ini", "txt"])
+            .pick_file()
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+    let Some(path) = result else { return Ok(None); };
+    fs::read_to_string(&path).map(Some).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 async fn save_file_dialog(suggested_name: String, data: String, filter_name: Option<String>, extensions: Option<Vec<String>>) -> Result<Option<String>, String> {
     let bytes = BASE64.decode(&data).map_err(|error| error.to_string())?;
     let mut dialog = rfd::FileDialog::new().set_file_name(&suggested_name);
@@ -284,6 +300,118 @@ fn write_file_path(path: String, data: String) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn capture_screen() -> Result<String, String> {
+    let png = tauri::async_runtime::spawn_blocking(|| -> Result<Vec<u8>, String> {
+        let monitors = xcap::Monitor::all().map_err(|error| error.to_string())?;
+        let monitor = monitors
+            .into_iter()
+            .find(|monitor| monitor.is_primary().unwrap_or(false))
+            .ok_or_else(|| "未找到显示器".to_string())?;
+        let image = monitor.capture_image().map_err(|error| error.to_string())?;
+        let dynamic = image::DynamicImage::ImageRgba8(image);
+        let mut bytes: Vec<u8> = Vec::new();
+        dynamic
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .map_err(|error| error.to_string())?;
+        Ok(bytes)
+    })
+    .await
+    .map_err(|error| error.to_string())??;
+    Ok(BASE64.encode(png))
+}
+
+#[tauri::command]
+async fn office_to_pdf(data: String, ext: String) -> Result<String, String> {
+    let bytes = BASE64.decode(&data).map_err(|error| error.to_string())?;
+    let ext = ext.trim().trim_start_matches('.').to_lowercase();
+    if !["docx", "doc", "pptx", "ppt"].contains(&ext.as_str()) {
+        return Err("不支持的 Office 文档格式".to_string());
+    }
+    tauri::async_runtime::spawn_blocking(move || convert_office_to_pdf(&bytes, &ext))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+fn find_soffice() -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["soffice.com", "soffice.exe", "libreoffice.com", "libreoffice.exe"]
+    } else {
+        &["soffice", "libreoffice"]
+    };
+    if let Ok(path_var) = std::env::var("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            for name in names {
+                let candidate = dir.join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    let install_dirs: &[&str] = if cfg!(windows) {
+        &[
+            r"C:\Program Files\LibreOffice\program",
+            r"C:\Program Files (x86)\LibreOffice\program",
+        ]
+    } else {
+        &["/usr/bin", "/usr/local/bin", "/opt/libreoffice/program"]
+    };
+    for dir in install_dirs {
+        for name in names {
+            let candidate = PathBuf::from(dir).join(name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn convert_office_to_pdf(bytes: &[u8], ext: &str) -> Result<String, String> {
+    let stamp = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|value| value.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("xuewu_office_{}_{}", std::process::id(), stamp));
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    let input_path = dir.join(format!("input.{ext}"));
+    let cleanup = |dir: &PathBuf| { let _ = fs::remove_dir_all(dir); };
+
+    fs::write(&input_path, bytes).map_err(|error| error.to_string())?;
+    let soffice = match find_soffice() {
+        Some(path) => path,
+        None => {
+            cleanup(&dir);
+            return Err("未检测到 LibreOffice，无法将 Word/PPT 转换为 PDF".to_string());
+        }
+    };
+
+    let status = Command::new(&soffice)
+        .arg("--headless")
+        .arg("--convert-to")
+        .arg("pdf")
+        .arg("--outdir")
+        .arg(&dir)
+        .arg(&input_path)
+        .output()
+        .map_err(|error| error.to_string())?;
+
+    if !status.status.success() {
+        let stderr = String::from_utf8_lossy(&status.stderr).to_string();
+        cleanup(&dir);
+        return Err(format!("Office 转换失败：{}", stderr.trim()));
+    }
+
+    let pdf_path = dir.join("input.pdf");
+    let pdf = fs::read(&pdf_path).map_err(|error| error.to_string())?;
+    cleanup(&dir);
+    if pdf.is_empty() {
+        return Err("转换结果为空".to_string());
+    }
+    Ok(BASE64.encode(pdf))
+}
+
+#[tauri::command]
 fn get_config(app: AppHandle, state: State<'_, AppState>) -> Value {
     let cfg = state.config.lock().map(|v| v.clone()).unwrap_or_default();
     json!({
@@ -294,7 +422,6 @@ fn get_config(app: AppHandle, state: State<'_, AppState>) -> Value {
         "version": app.package_info().version.to_string()
     })
 }
-
 #[tauri::command]
 fn save_config(app: AppHandle, state: State<'_, AppState>, server: String, token: String) -> Result<Value, String> {
     let server = normalize_server(&server);
@@ -527,6 +654,51 @@ fn quit_app(app: AppHandle, state: State<'_, AppState>) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn expand_floating(app: AppHandle) {
+    let Some(window) = app.get_webview_window("floating") else { return; };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let collapsed = (72.0 * scale).round() as i32;
+    let expanded = (240.0 * scale).round() as i32;
+    let delta = expanded - collapsed;
+    if let Ok(pos) = window.outer_position() {
+        let _ = window.set_position(PhysicalPosition::new(pos.x - delta, pos.y - delta));
+    }
+    let _ = window.set_size(PhysicalSize::new(expanded as u32, expanded as u32));
+}
+
+#[tauri::command]
+fn collapse_floating(app: AppHandle) {
+    let Some(window) = app.get_webview_window("floating") else { return; };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let collapsed = (72.0 * scale).round() as u32;
+    let _ = window.set_size(PhysicalSize::new(collapsed, collapsed));
+    show_floating_window(&app);
+}
+
+#[tauri::command]
+fn open_overlay(app: AppHandle) {
+    hide_floating_window(&app);
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.hide();
+    }
+    if let Some(window) = app.get_webview_window("overlay") {
+        let _ = window.set_fullscreen(true);
+        let _ = window.set_always_on_top(true);
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+    let _ = app.emit("open-overlay", ());
+}
+
+#[tauri::command]
+fn close_overlay(app: AppHandle) {
+    if let Some(window) = app.get_webview_window("overlay") {
+        let _ = window.hide();
+    }
+    show_floating_window(&app);
+}
+
 fn version_is_newer(remote: &str, current: &str) -> bool {
     let parse = |value: &str| value.split('.').map(|part| part.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
     let a = parse(remote);
@@ -655,13 +827,13 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItemBuilder::with_id("show", "打开全屏总览").build(app)?;
     let hide = MenuItemBuilder::with_id("hide", "最小化到托盘").build(app)?;
     let check = MenuItemBuilder::with_id("check", "检查客户端更新").build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "退出班级小窝").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "退出雪屋").build(app)?;
     let sep1 = PredefinedMenuItem::separator(app)?;
     let sep2 = PredefinedMenuItem::separator(app)?;
     let menu = MenuBuilder::new(app).items(&[&show, &hide, &sep1, &check, &sep2, &quit]).build()?;
     TrayIconBuilder::with_id("main-tray")
         .icon(app.default_window_icon().cloned().unwrap())
-        .tooltip("班级小窝大屏")
+        .tooltip("雪屋")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -748,12 +920,19 @@ pub fn run() {
             minimize_to_tray,
             show_window,
             open_whiteboard,
+            expand_floating,
+            collapse_floating,
+            open_overlay,
+            close_overlay,
             quit_app,
             check_updates,
             install_update,
             open_file_dialog,
+            open_config_dialog,
             save_file_dialog,
-            write_file_path
+            write_file_path,
+            capture_screen,
+            office_to_pdf
         ])
         .run(tauri::generate_context!())
         .expect("error while running class nest large screen");

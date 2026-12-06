@@ -19,12 +19,19 @@
     showNotification: (payload) => invoke("show_notification", { payload }),
     minimizeToTray: () => invoke("minimize_to_tray"),
     showWindow: () => invoke("show_window"),
+    openOverlay: () => invoke("open_overlay"),
+    closeOverlay: () => invoke("close_overlay"),
+    expandFloating: () => invoke("expand_floating"),
+    collapseFloating: () => invoke("collapse_floating"),
     quit: () => invoke("quit_app"),
     checkUpdates: () => invoke("check_updates"),
     installUpdate: () => invoke("install_update"),
     openFile: () => invoke("open_file_dialog"),
+    openConfig: () => invoke("open_config_dialog"),
     saveFile: (payload) => invoke("save_file_dialog", payload),
     writeFilePath: (payload) => invoke("write_file_path", payload),
+    captureScreen: () => invoke("capture_screen"),
+    officeToPdf: (payload) => invoke("office_to_pdf", payload),
     onUpdateStatus: (callback) => {
       if (!listen) return Promise.resolve(() => {});
       return listen("update-status", (event) => callback(event.payload));
@@ -32,6 +39,10 @@
     onOpenWhiteboard: (callback) => {
       if (!listen) return Promise.resolve(() => {});
       return listen("open-whiteboard", () => callback());
+    },
+    onOpenOverlay: (callback) => {
+      if (!listen) return Promise.resolve(() => {});
+      return listen("open-overlay", () => callback());
     }
   };
 })();

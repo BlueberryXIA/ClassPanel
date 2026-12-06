@@ -1,4 +1,4 @@
-/* 班级小窝 · 白板函数绘图模块（Desmos 风格）
+/* 雪屋 · 白板函数绘图模块（Desmos 风格）
  * 不依赖任何外部库，纯 Canvas 渲染，叠加在无限白板之上。
  */
 (function () {
@@ -95,7 +95,7 @@
         const right = this.parseTerm();
         const l = left;
         const r = right;
-        left = (x, p) => (op === "+" ? l(x, p) + r(x, p) : l(x, p) - r(x, p));
+        left = (x, y, p) => (op === "+" ? l(x, y, p) + r(x, y, p) : l(x, y, p) - r(x, y, p));
       }
       return left;
     }
@@ -113,12 +113,12 @@
           const right = this.parseUnary();
           const l = left;
           const r = right;
-          left = (x, p) => (op === "*" ? l(x, p) * r(x, p) : l(x, p) / r(x, p));
+          left = (x, y, p) => (op === "*" ? l(x, y, p) * r(x, y, p) : l(x, y, p) / r(x, y, p));
         } else if (this.startsFactor(token)) {
           const right = this.parseUnary();
           const l = left;
           const r = right;
-          left = (x, p) => l(x, p) * r(x, p);
+          left = (x, y, p) => l(x, y, p) * r(x, y, p);
         } else {
           break;
         }
@@ -131,7 +131,7 @@
       if (token.type === "op" && (token.value === "+" || token.value === "-")) {
         const op = this.next().value;
         const inner = this.parseUnary();
-        return (x, p) => (op === "-" ? -inner(x, p) : inner(x, p));
+        return (x, y, p) => (op === "-" ? -inner(x, y, p) : inner(x, y, p));
       }
       return this.parsePower();
     }
@@ -142,7 +142,7 @@
       if (token.type === "op" && token.value === "^") {
         this.next();
         const exponent = this.parseUnary();
-        return (x, p) => Math.pow(base(x, p), exponent(x, p));
+        return (x, y, p) => Math.pow(base(x, y, p), exponent(x, y, p));
       }
       return base;
     }
@@ -167,22 +167,33 @@
           const close = this.next();
           if (close.type !== "op" || close.value !== ")") throw new Error("缺少右括号");
           const fn = FUNCTIONS[token.name];
-          return (x, p) => fn(arg(x, p));
+          return (x, y, p) => fn(arg(x, y, p));
         }
         if (token.name === "pi") return () => Math.PI;
         if (token.name === "e") return () => Math.E;
         if (token.name === "x") return (x) => x;
+        if (token.name === "y") return (x, y) => y;
         this.params.add(token.name);
         const name = token.name;
-        return (x, p) => (typeof p[name] === "number" ? p[name] : 1);
+        return (x, y, p) => (typeof p[name] === "number" ? p[name] : 1);
       }
       throw new Error("表达式不完整");
     }
   }
 
-  function compileExpression(source) {
-    let s = String(source || "").trim();
-    s = s.replace(/^y\s*=\s*/i, "").replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, "");
+  function findTopLevelEquals(s) {
+    let depth = 0;
+    for (let i = 0; i < s.length; i += 1) {
+      const ch = s[i];
+      if (ch === "(") depth += 1;
+      else if (ch === ")") depth -= 1;
+      else if (ch === "=" && depth === 0) return i;
+    }
+    return -1;
+  }
+
+  function compileToFn(source) {
+    const s = String(source || "").trim();
     if (!s) throw new Error("请输入表达式");
     const tokens = tokenize(s);
     const parser = new MathParser(tokens);
@@ -191,148 +202,349 @@
     return { eval: fn, params: [...parser.params] };
   }
 
+  function compileExpression(source) {
+    let s = String(source || "").trim();
+    s = s.replace(/^f\s*\(\s*x\s*\)\s*=\s*/i, "");
+    s = s.replace(/^y\s*=\s*/i, "");
+    const eq = findTopLevelEquals(s);
+    if (eq >= 0) {
+      const lhs = s.slice(0, eq).trim();
+      const rhs = s.slice(eq + 1).trim();
+      if (!lhs || !rhs) throw new Error("等号两边都需要表达式");
+      const compiled = compileToFn("(" + lhs + ") - (" + rhs + ")");
+      return { eval: compiled.eval, params: compiled.params, implicit: true };
+    }
+    const compiled = compileToFn(s);
+    return { eval: compiled.eval, params: compiled.params, implicit: false };
+  }
+
   /* ---------- 绘图状态 ---------- */
 
   let idCounter = 1;
 
+  const state = {
+    enabled: true,
+    graphs: [],
+    activeId: null
+  };
+
+  let graphDefaults = { axisColor: "#000000", axisWidth: 2, showDots: true };
+
+  function newId(prefix) { return prefix + (idCounter++); }
+
+  function activeGraph() {
+    if (state.activeId) {
+      const found = state.graphs.find((item) => item.id === state.activeId);
+      if (found) return found;
+    }
+    state.activeId = state.graphs.length ? state.graphs[0].id : null;
+    return state.graphs.length ? state.graphs[0] : null;
+  }
+
+  function paramValues(g) {
+    const values = {};
+    Object.keys(g.params).forEach((name) => { values[name] = g.params[name].value; });
+    return values;
+  }
+
+  function renderGraph(ctx, g, dark) {
+    const values = paramValues(g);
+    drawGrid(ctx, g.originX, g.originY, g.scale, g.range, dark, g.axisColor, g.axisWidth, g.showDots);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(g.range.minX, g.range.minY, g.range.maxX - g.range.minX, g.range.maxY - g.range.minY);
+    ctx.clip();
+    g.functions.forEach((fn) => {
+      if (fn.implicit) drawImplicit(ctx, fn, g.originX, g.originY, g.scale, g.range, values);
+      else drawFunction(ctx, fn, g.originX, g.originY, g.scale, g.range, values);
+    });
+    ctx.restore();
+  }
+
   const graph = {
-    enabled: false,
-    showDots: true,
-    followView: true,
-    scale: 80,
-    axisColor: null,
-    axisWidth: 2,
-    originX: 0,
-    originY: 0,
-    originSet: false,
-    functions: [],
-    params: {},
+    get enabled() { return state.enabled; },
+    set enabled(v) { state.enabled = v; },
+    get graphs() { return state.graphs; },
+    get activeId() { return state.activeId; },
+    get showDots() { const g = activeGraph(); return g ? g.showDots : true; },
+    set showDots(v) { const g = activeGraph(); if (g) g.showDots = v; },
+    get scale() { const g = activeGraph(); return g ? g.scale : 80; },
+    set scale(v) { const g = activeGraph(); if (g) g.scale = v; },
+    get axisColor() { const g = activeGraph(); return g ? g.axisColor : "#000000"; },
+    set axisColor(v) { const g = activeGraph(); if (g) g.axisColor = v; },
+    get axisWidth() { const g = activeGraph(); return g ? g.axisWidth : 2; },
+    set axisWidth(v) { const g = activeGraph(); if (g) g.axisWidth = v; },
 
     compile: compileExpression,
     formatNumber: formatNum,
     latexToFormula: latexToFormula,
 
+    active: activeGraph,
+    graphCount() { return state.graphs.length; },
+
+    createGraph(originX, originY, range) {
+      const g = {
+        id: newId("c"),
+        label: "坐标系 " + (state.graphs.length + 1),
+        originX,
+        originY,
+        scale: 80,
+        range: { minX: range.minX, minY: range.minY, maxX: range.maxX, maxY: range.maxY },
+        axisColor: graphDefaults.axisColor,
+        axisWidth: graphDefaults.axisWidth,
+        showDots: graphDefaults.showDots,
+        functions: [],
+        params: {}
+      };
+      state.graphs.push(g);
+      state.activeId = g.id;
+      state.enabled = true;
+      return g.id;
+    },
+
+    configure(defaults) {
+      if (defaults && typeof defaults === "object") {
+        graphDefaults = Object.assign({}, graphDefaults, defaults);
+      }
+      return Object.assign({}, graphDefaults);
+    },
+
+    deleteGraph(id) {
+      state.graphs = state.graphs.filter((item) => item.id !== id);
+      if (state.activeId === id) state.activeId = state.graphs.length ? state.graphs[0].id : null;
+    },
+
+    setActive(id) { if (state.graphs.some((g) => g.id === id)) state.activeId = id; },
+
+    getGraph(id) { return state.graphs.find((item) => item.id === id) || null; },
+
+    setRange(id, range) {
+      const g = state.graphs.find((item) => item.id === id);
+      if (!g) return;
+      const minX = Math.min(range.minX, range.maxX);
+      const maxX = Math.max(range.minX, range.maxX);
+      const minY = Math.min(range.minY, range.maxY);
+      const maxY = Math.max(range.minY, range.maxY);
+      if (maxX - minX < 10 || maxY - minY < 10) return;
+      g.range = { minX, minY, maxX, maxY };
+      g.originX = Math.min(maxX, Math.max(minX, g.originX));
+      g.originY = Math.min(maxY, Math.max(minY, g.originY));
+    },
+
+    moveGraph(id, dx, dy) {
+      const g = state.graphs.find((item) => item.id === id);
+      if (!g) return;
+      g.originX += dx;
+      g.originY += dy;
+      g.range.minX += dx;
+      g.range.minY += dy;
+      g.range.maxX += dx;
+      g.range.maxY += dy;
+    },
+
+    setOrigin(id, ox, oy) {
+      const g = state.graphs.find((item) => item.id === id);
+      if (!g) return;
+      g.originX = Math.min(g.range.maxX, Math.max(g.range.minX, ox));
+      g.originY = Math.min(g.range.maxY, Math.max(g.range.minY, oy));
+    },
+
+    clearAll() { state.graphs = []; state.activeId = null; },
+
     addFunction(source) {
+      const g = activeGraph();
+      if (!g) throw new Error("请先点击「新建坐标系」建立一个坐标系");
       const compiled = compileExpression(source);
-      compiled.params.forEach((name) => { if (!(name in graph.params)) graph.params[name] = 1; });
-      const id = "g" + (idCounter++);
-      graph.functions.push({
-        id,
+      compiled.params.forEach((name) => { if (!(name in g.params)) g.params[name] = { min: -10, max: 10, value: 1 }; });
+      const fn = {
+        id: newId("g"),
         label: source,
-        color: CURVE_COLORS[(graph.functions.length) % CURVE_COLORS.length],
+        color: CURVE_COLORS[(g.functions.length) % CURVE_COLORS.length],
+        width: 2.5,
         eval: compiled.eval,
-        params: compiled.params
-      });
-      graph.enabled = true;
-      return id;
+        params: compiled.params,
+        implicit: !!compiled.implicit
+      };
+      g.functions.push(fn);
+      state.enabled = true;
+      return fn.id;
+    },
+
+    updateFunction(id, source) {
+      const g = activeGraph();
+      if (!g) return;
+      const fn = g.functions.find((item) => item.id === id);
+      if (!fn) return;
+      const compiled = compileExpression(source);
+      compiled.params.forEach((name) => { if (!(name in g.params)) g.params[name] = { min: -10, max: 10, value: 1 }; });
+      fn.label = source;
+      fn.eval = compiled.eval;
+      fn.params = compiled.params;
+      fn.implicit = !!compiled.implicit;
+      const used = new Set();
+      g.functions.forEach((item) => item.params.forEach((name) => used.add(name)));
+      Object.keys(g.params).forEach((name) => { if (!used.has(name)) delete g.params[name]; });
     },
 
     removeFunction(id) {
-      graph.functions = graph.functions.filter((fn) => fn.id !== id);
+      const g = activeGraph();
+      if (!g) return;
+      g.functions = g.functions.filter((fn) => fn.id !== id);
       const used = new Set();
-      graph.functions.forEach((fn) => fn.params.forEach((name) => used.add(name)));
-      Object.keys(graph.params).forEach((name) => { if (!used.has(name)) delete graph.params[name]; });
+      g.functions.forEach((fn) => fn.params.forEach((name) => used.add(name)));
+      Object.keys(g.params).forEach((name) => { if (!used.has(name)) delete g.params[name]; });
     },
 
-    setParam(name, value) { graph.params[name] = value; },
+    setFunctionColor(id, color) {
+      const g = activeGraph();
+      if (!g) return;
+      const fn = g.functions.find((item) => item.id === id);
+      if (fn && color) fn.color = color;
+    },
+
+    setFunctionWidth(id, width) {
+      const g = activeGraph();
+      if (!g) return;
+      const fn = g.functions.find((item) => item.id === id);
+      if (fn) fn.width = width;
+    },
+
+    setParam(name, value) {
+      const g = activeGraph();
+      if (!g) return;
+      const p = g.params[name];
+      if (p) {
+        p.value = value;
+        if (value < p.min) p.min = value;
+        if (value > p.max) p.max = value;
+      }
+    },
+
+    setParamBounds(name, min, max) {
+      const g = activeGraph();
+      if (!g) return;
+      const p = g.params[name];
+      if (p) {
+        p.min = min;
+        p.max = max;
+        p.value = Math.max(min, Math.min(max, p.value));
+      }
+    },
+
+    paramValue(name) {
+      const g = activeGraph();
+      if (!g) return 1;
+      const p = g.params[name];
+      return p ? p.value : 1;
+    },
+
+    paramBounds(name) {
+      const g = activeGraph();
+      if (!g) return { min: -10, max: 10 };
+      const p = g.params[name];
+      return p ? { min: p.min, max: p.max } : { min: -10, max: 10 };
+    },
 
     allParams() {
+      const g = activeGraph();
+      if (!g) return [];
       const set = new Set();
-      graph.functions.forEach((fn) => fn.params.forEach((name) => set.add(name)));
+      g.functions.forEach((fn) => fn.params.forEach((name) => set.add(name)));
       return [...set];
     },
 
-    recenter() { graph.originSet = false; },
+    contentBounds() {
+      if (!state.enabled || !state.graphs.length) return null;
+      let b = null;
+      state.graphs.forEach((g) => {
+        const r = g.range;
+        if (!b) b = { minX: r.minX, maxX: r.maxX, minY: r.minY, maxY: r.maxY };
+        else {
+          b.minX = Math.min(b.minX, r.minX);
+          b.minY = Math.min(b.minY, r.minY);
+          b.maxX = Math.max(b.maxX, r.maxX);
+          b.maxY = Math.max(b.maxY, r.maxY);
+        }
+      });
+      return b;
+    },
+
+    renderWorld(ctx, range, dark) {
+      if (!state.enabled) return;
+      state.graphs.forEach((g) => renderGraph(ctx, g, dark));
+    },
 
     render(ctx, opts) {
-      if (!graph.enabled) return;
-      const cssW = opts.cssW;
-      const cssH = opts.cssH;
-      const dpr = opts.dpr;
-      const view = opts.view;
+      if (!state.enabled) return;
       const dark = !!opts.dark;
-      const unit = graph.scale;
-
-      let ox;
-      let oy;
-      let range;
-      let inWorld;
-
-      if (graph.followView) {
-        inWorld = true;
-        if (!graph.originSet) {
-          graph.originX = (-view.x + cssW / 2) / view.scale;
-          graph.originY = (-view.y + cssH / 2) / view.scale;
-          graph.originSet = true;
-        }
-        ox = graph.originX;
-        oy = graph.originY;
-        range = {
-          minX: -view.x / view.scale,
-          maxX: (cssW - view.x) / view.scale,
-          minY: -view.y / view.scale,
-          maxY: (cssH - view.y) / view.scale
-        };
-      } else {
-        inWorld = false;
-        if (!graph.originSet) {
-          graph.originX = cssW / 2;
-          graph.originY = cssH / 2;
-          graph.originSet = true;
-        }
-        ox = graph.originX;
-        oy = graph.originY;
-        range = { minX: 0, maxX: cssW, minY: 0, maxY: cssH };
-        ctx.save();
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      }
-
-      drawGrid(ctx, ox, oy, unit, range, dark);
-      graph.functions.forEach((fn) => drawFunction(ctx, fn, ox, oy, unit, range));
-
-      if (!inWorld) ctx.restore();
+      state.graphs.forEach((g) => renderGraph(ctx, g, dark));
     },
 
     panelHtml() {
-      const g = graph;
-      let html = "<h3>函数</h3>";
-      html += '<div class="wb-graph-toggles">' +
-        '<button class="wb-graph-toggle' + (g.enabled ? " on" : "") + '" data-wb-graph="toggle-grid">坐标系</button>' +
-        '<button class="wb-graph-toggle' + (g.showDots ? " on" : "") + '" data-wb-graph="toggle-dots">单位打点</button>' +
-        '<button class="wb-graph-toggle' + (g.followView ? " on" : "") + '" data-wb-graph="toggle-follow">随画面移动</button>' +
-        "</div>";
-      html += '<div class="wb-graph-zoom"><button data-wb-graph="zoom-out" aria-label="缩小">−</button><span>单位 ' + formatNum(g.scale) + 'px</span><button data-wb-graph="zoom-in" aria-label="放大">＋</button><button data-wb-graph="reset">复位</button></div>';
-      html += '<div class="wb-graph-axis">' +
-        '<label><span>轴颜色</span><input type="color" value="' + (g.axisColor || "#2d2824") + '" data-wb-axis-color title="坐标轴颜色"></label>' +
-        '<label><span>轴粗细</span><input class="wb-slider" type="range" min="1" max="8" step="0.5" value="' + g.axisWidth + '" data-wb-axis-width><b data-wb-axis-width-val>' + formatNum(g.axisWidth) + 'px</b></label>' +
-        "</div>";
-      html += '<button class="wb-pop-main" data-wb-graph="add">＋ 添加函数</button>';
-      html += '<button class="wb-pop-main" data-wb-graph="handwrite">✍ 手写识别公式</button>';
-      if (g.functions.length) {
-        html += '<div class="wb-graph-functions">' + g.functions.map((fn) =>
-          '<div class="wb-graph-fn"><i style="background:' + fn.color + '"></i><span title="' + escapeHtml(fn.label) + '">' + escapeHtml(fn.label) + '</span><button data-wb-graph-fn-del="' + fn.id + '" aria-label="删除">×</button></div>'
+      const g = activeGraph();
+      let html = "<h3>坐标系</h3>";
+
+      if (state.graphs.length) {
+        html += '<div class="wb-graph-functions">' + state.graphs.map((item) =>
+          '<div class="wb-graph-fn' + (item.id === state.activeId ? " wb-graph-active" : "") + '">' +
+          '<button class="wb-graph-sel" data-wb-graph-select="' + item.id + '">' + escapeHtml(item.label) + '</button>' +
+          '<button data-wb-graph-del="' + item.id + '" aria-label="删除">×</button></div>'
         ).join("") + "</div>";
       } else {
-        html += '<p class="wb-note">还没有函数，点击「添加函数」。</p>';
+        html += '<p class="wb-note">还没有坐标系。点击「新建坐标系」，先框选显示范围，再单击原点。</p>';
       }
-      const params = g.allParams();
-      if (params.length) {
-        html += '<div class="wb-graph-params">';
-        params.forEach((name) => {
-          const val = typeof g.params[name] === "number" ? g.params[name] : 1;
-          html += '<div class="wb-graph-param"><span>' + escapeHtml(name) + ' = ' + formatNum(val) + '</span>' +
-            '<input class="wb-slider" type="range" min="-10" max="10" step="0.1" value="' + val + '" data-wb-graph-param="' + escapeHtml(name) + '"></div>';
-        });
-        html += "</div>";
+
+      html += '<button class="wb-pop-main" data-wb-graph="new">＋ 新建坐标系</button>';
+
+      if (g) {
+        html += '<div class="wb-graph-toggles">' +
+          '<button class="wb-graph-toggle' + (state.enabled ? " on" : "") + '" data-wb-graph="toggle-grid">显示坐标系</button>' +
+          '<button class="wb-graph-toggle' + (g.showDots ? " on" : "") + '" data-wb-graph="toggle-dots">单位打点</button>' +
+          "</div>";
+        html += '<div class="wb-graph-zoom"><button data-wb-graph="zoom-out" aria-label="缩小">−</button><span>单位 ' + formatNum(g.scale) + 'px</span><button data-wb-graph="zoom-in" aria-label="放大">＋</button><button data-wb-graph="reset">复位</button></div>';
+        html += '<div class="wb-popover-row"><button class="wb-pop-main" data-wb-graph="edit-bounds">✥ 调整边界范围</button><button class="wb-pop-main" data-wb-graph="move-origin">⌖ 移动原点</button></div>';
+        html += '<div class="wb-graph-axis">' +
+          '<label><span>轴颜色</span><input type="color" value="' + (g.axisColor || "#000000") + '" data-wb-axis-color title="坐标轴颜色"></label>' +
+          '<label><span>轴粗细</span><input class="wb-slider" type="range" min="1" max="8" step="0.5" value="' + g.axisWidth + '" data-wb-axis-width><b data-wb-axis-width-val>' + formatNum(g.axisWidth) + 'px</b></label>' +
+          "</div>";
+        html += '<div class="wb-popover-row"><button data-wb-graph="add">＋ 添加函数</button><button data-wb-graph="handwrite">✍ 手写识别公式</button></div>';
+
+        if (g.functions.length) {
+          html += '<div class="wb-graph-functions">' + g.functions.map((fn) =>
+            '<div class="wb-graph-fn"><input type="color" value="' + fn.color + '" data-wb-graph-fn-color="' + fn.id + '" title="颜色"><span title="' + escapeHtml(fn.label) + '">' + escapeHtml(fn.label) + '</span>' +
+            '<input class="wb-graph-fn-width" type="range" min="1" max="8" step="0.5" value="' + (fn.width || 2.5) + '" data-wb-graph-fn-width="' + fn.id + '" title="粗细">' +
+            '<button data-wb-graph-fn-edit="' + fn.id + '" aria-label="编辑">改</button>' +
+            '<button data-wb-graph-fn-del="' + fn.id + '" aria-label="删除">×</button></div>'
+          ).join("") + "</div>";
+        } else {
+          html += '<p class="wb-note">还没有函数，点击「添加函数」。</p>';
+        }
+
+        const params = graph.allParams();
+        if (params.length) {
+          html += '<div class="wb-graph-params">';
+          params.forEach((name) => {
+            const b = graph.paramBounds(name);
+            const val = graph.paramValue(name);
+            const step = Math.max(0.001, (b.max - b.min) / 200);
+            html += '<div class="wb-graph-param">' +
+              '<div class="wb-graph-param-line"><span>' + escapeHtml(name) + ' = ' + formatNum(val) + '</span>' +
+              '<input class="wb-slider" type="range" min="' + b.min + '" max="' + b.max + '" step="' + step + '" value="' + val + '" data-wb-graph-param="' + escapeHtml(name) + '"></div>' +
+              '<div class="wb-graph-param-sub"><label>值域 <input type="number" step="any" value="' + b.min + '" data-wb-graph-param-min="' + escapeHtml(name) + '"> ~ <input type="number" step="any" value="' + b.max + '" data-wb-graph-param-max="' + escapeHtml(name) + '"></label>' +
+              '<label>指定值 <input type="number" step="any" value="' + val + '" data-wb-graph-param-value="' + escapeHtml(name) + '"></label></div>' +
+              "</div>";
+          });
+          html += "</div>";
+        }
       }
-      html += '<p class="wb-note">自变量用 x，常量 pi、e；支持 sin/cos/tan/sqrt/ln/log/abs 等，^ 表示乘方。其它单个字母会变成滑块。例：a*sin(b*x)。</p>';
+
       return html;
     }
   };
 
-  function drawGrid(ctx, ox, oy, unit, range, dark) {
+  function drawGrid(ctx, ox, oy, unit, range, dark, axisColor, axisWidth, showDots) {
     const gridColor = dark ? "rgba(255,255,255,0.16)" : "rgba(80,70,60,0.18)";
-    const axisColor = graph.axisColor || (dark ? "rgba(255,255,255,0.72)" : "rgba(45,40,36,0.72)");
+    const axisColorResolved = axisColor || "#000000";
     const labelColor = dark ? "rgba(255,255,255,0.8)" : "rgba(60,52,46,0.8)";
     const dotColor = dark ? "rgba(255,255,255,0.55)" : "rgba(60,52,46,0.55)";
 
@@ -356,8 +568,8 @@
     }
     ctx.stroke();
 
-    ctx.strokeStyle = axisColor;
-    ctx.lineWidth = graph.axisWidth || 2;
+    ctx.strokeStyle = axisColorResolved;
+    ctx.lineWidth = axisWidth || 2;
     ctx.beginPath();
     ctx.moveTo(range.minX, oy);
     ctx.lineTo(range.maxX, oy);
@@ -385,7 +597,7 @@
     }
     ctx.textBaseline = "alphabetic";
 
-    if (graph.showDots) {
+    if (showDots) {
       ctx.fillStyle = dotColor;
       for (let i = x0; i <= x1; i += 1) {
         if (i === 0) continue;
@@ -406,7 +618,7 @@
     }
   }
 
-  function drawFunction(ctx, fn, ox, oy, unit, range) {
+  function drawFunction(ctx, fn, ox, oy, unit, range, values) {
     const mXmin = (range.minX - ox) / unit;
     const mXmax = (range.maxX - ox) / unit;
     const span = Math.max(1, range.maxX - range.minX);
@@ -414,7 +626,7 @@
     const jumpLimit = Math.max(span, Math.abs(range.maxY - range.minY));
 
     ctx.strokeStyle = fn.color;
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = fn.width || 2.5;
     ctx.lineJoin = "round";
     ctx.lineCap = "round";
     ctx.beginPath();
@@ -424,7 +636,7 @@
       const mx = mXmin + (mXmax - mXmin) * (k / steps);
       let my;
       try {
-        my = fn.eval(mx, graph.params);
+        my = fn.eval(mx, 0, values);
       } catch (error) {
         started = false;
         continue;
@@ -447,6 +659,70 @@
         ctx.lineTo(px, py);
       }
       prevPy = py;
+    }
+    ctx.stroke();
+  }
+
+  function drawImplicit(ctx, fn, ox, oy, unit, range, params) {
+    const mXmin = (range.minX - ox) / unit;
+    const mXmax = (range.maxX - ox) / unit;
+    const mYmin = (oy - range.maxY) / unit;
+    const mYmax = (oy - range.minY) / unit;
+
+    const nx = 160;
+    const ny = 160;
+    const W = nx + 1;
+    const values = new Float32Array((nx + 1) * (ny + 1));
+    for (let j = 0; j <= ny; j += 1) {
+      const my = mYmin + (mYmax - mYmin) * (j / ny);
+      for (let i = 0; i <= nx; i += 1) {
+        const mx = mXmin + (mXmax - mXmin) * (i / nx);
+        let v;
+        try { v = fn.eval(mx, my, params); } catch (error) { v = NaN; }
+        values[j * W + i] = (typeof v === "number" && isFinite(v)) ? v : NaN;
+      }
+    }
+
+    ctx.strokeStyle = fn.color;
+    ctx.lineWidth = fn.width || 2.5;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+
+    for (let j = 0; j < ny; j += 1) {
+      for (let i = 0; i < nx; i += 1) {
+        const tl = values[j * W + i];
+        const tr = values[j * W + i + 1];
+        const br = values[(j + 1) * W + i + 1];
+        const bl = values[(j + 1) * W + i];
+        if (![tl, tr, br, bl].every((v) => Number.isFinite(v))) continue;
+
+        const x0 = mXmin + (mXmax - mXmin) * (i / nx);
+        const x1 = mXmin + (mXmax - mXmin) * ((i + 1) / nx);
+        const y0 = mYmin + (mYmax - mYmin) * (j / ny);
+        const y1 = mYmin + (mYmax - mYmin) * ((j + 1) / ny);
+
+        const pts = [];
+        const cross = (v0, v1, ax, ay, bx, by) => {
+          if ((v0 < 0 && v1 >= 0) || (v0 >= 0 && v1 < 0)) {
+            const t = v0 / (v0 - v1);
+            pts.push({ mx: ax + (bx - ax) * t, my: ay + (by - ay) * t });
+          }
+        };
+        cross(tl, tr, x0, y0, x1, y0);
+        cross(tr, br, x1, y0, x1, y1);
+        cross(br, bl, x1, y1, x0, y1);
+        cross(bl, tl, x0, y1, x0, y0);
+
+        if (pts.length >= 2) {
+          ctx.moveTo(ox + pts[0].mx * unit, oy - pts[0].my * unit);
+          ctx.lineTo(ox + pts[1].mx * unit, oy - pts[1].my * unit);
+        }
+        if (pts.length === 4) {
+          ctx.moveTo(ox + pts[2].mx * unit, oy - pts[2].my * unit);
+          ctx.lineTo(ox + pts[3].mx * unit, oy - pts[3].my * unit);
+        }
+      }
     }
     ctx.stroke();
   }

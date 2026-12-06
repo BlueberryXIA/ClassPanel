@@ -42,6 +42,11 @@ const whiteboard = {
   color: "#3f3330",
   width: 6,
   eraserWidth: 40,
+  smoothing: 0,
+  pressureEnabled: true,
+  pressureCoeff: 1,
+  speedEnabled: false,
+  speedCoeff: 1,
   eraserCursor: null,
   shape: "line",
   fixed: false,
@@ -50,7 +55,12 @@ const whiteboard = {
   panning: null,
   pointerId: null,
   pointers: new Map(),
-  gesture: null
+  gesture: null,
+  graphMode: null,
+  frameStart: null,
+  frameCurrent: null,
+  boundsEdit: null,
+  boundsHover: null
 };
 
 const documentView = {
@@ -74,24 +84,237 @@ const documentView = {
   annotationColor: "#e5483f",
   annotationWidth: 4,
   annotationEraserWidth: 40,
+  annotationSmoothing: 0,
+  annotationPressureEnabled: true,
+  annotationPressureCoeff: 1,
+  annotationSpeedEnabled: false,
+  annotationSpeedCoeff: 1,
   inkPages: [],
   pdfObserver: null
 };
 
-const WB_BACKGROUNDS = {
-  white: { label: "白色", color: "#fbfaf5", grid: "#ddd6c8" },
-  gray: { label: "灰色", color: "#d8dad5", grid: "#bcc0b9" },
-  black: { label: "黑色", color: "#0b0e0d", grid: "#242b27" },
-  green: { label: "黑绿色", color: "#15372c", grid: "#2b5849" }
-};
-let whiteboardBackgroundKey = "green";
-try {
-  const savedBackground = localStorage.getItem("classnest_whiteboard_background");
-  if (savedBackground && WB_BACKGROUNDS[savedBackground]) whiteboardBackgroundKey = savedBackground;
-} catch (_) { /* ignore */ }
+let whiteboardDark = false;
+function hexToRgbParts(hex) {
+  const c = String(hex || "#000000").replace("#", "");
+  const full = c.length === 3 ? c.split("").map((ch) => ch + ch).join("") : c.padEnd(6, "0");
+  return [parseInt(full.slice(0, 2), 16) || 0, parseInt(full.slice(2, 4), 16) || 0, parseInt(full.slice(4, 6), 16) || 0];
+}
+function hexToRgba(hex, alpha) {
+  const [r, g, b] = hexToRgbParts(hex);
+  return "rgba(" + r + "," + g + "," + b + "," + (alpha == null ? 1 : alpha) + ")";
+}
+function luminanceOf(hex) {
+  const [r, g, b] = hexToRgbParts(hex);
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+}
 let pdfjsPromise = null;
 
 let mathConfig = { appKey: "", hmacKey: "" };
+
+/* ---------- 配置（UI 配色 / 默认笔刷 / 默认坐标系） ---------- */
+
+const CONFIG_STORAGE_KEY = "classnest_config";
+const OVERLAY_INK_KEY = "classnest_overlay_ink";
+// 默认配置版本：修改下方 DEFAULT_CONFIG 时同步 +1，首次启动/升级会按新默认重置一次
+const CONFIG_DEFAULTS_VERSION = "2";
+const CONFIG_DEFAULTS_VERSION_KEY = "classnest_config_ver";
+// 尽早识别透明书写窗口，避免模块加载时把白板背景画成不透明
+let overlayMode = /[?&]overlay=1/.test(location.search);
+
+// 默认配置（与随包的 config.ini 保持一致）
+const DEFAULT_CONFIG = {
+  ui: {
+    accent: "#758192",
+    toolbarBg: "#fffdf9",
+    canvasBg: "#f4f1ec",
+    homeBg: "#f4f1ec",
+    icon: "#585e71",
+    title: "#3d2f29",
+    text: "#5a463a",
+    iconInv: "#fffdf9",
+    border: "#ecdfd2",
+    showLabels: false,
+    showFeatureNotes: false,
+    showUsageNotes: false,
+    homeIconBg: "#dad3c6"
+  },
+  brush: { color: "#585e71", width: 2, pressureEnabled: false, pressureCoeff: 1.05, speedEnabled: true, speedCoeff: 0.3, smoothing: 0.05 },
+  graph: { showDots: false, axisColor: "#585e71", axisWidth: 2 }
+};
+
+let appConfig = loadConfig();
+
+function loadConfig() {
+  try {
+    const ver = localStorage.getItem(CONFIG_DEFAULTS_VERSION_KEY);
+    if (ver !== CONFIG_DEFAULTS_VERSION) {
+      // 默认配置变更后重置一次，之后用户的自定义仍然保留
+      const fresh = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+      try {
+        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(fresh));
+        localStorage.setItem(CONFIG_DEFAULTS_VERSION_KEY, CONFIG_DEFAULTS_VERSION);
+      } catch (_) { /* ignore */ }
+      return fresh;
+    }
+    const raw = localStorage.getItem(CONFIG_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        ui: Object.assign({}, DEFAULT_CONFIG.ui, parsed.ui || {}),
+        brush: Object.assign({}, DEFAULT_CONFIG.brush, parsed.brush || {}),
+        graph: Object.assign({}, DEFAULT_CONFIG.graph, parsed.graph || {})
+      };
+    }
+  } catch (_) { /* ignore */ }
+  return JSON.parse(JSON.stringify(DEFAULT_CONFIG));
+}
+
+function saveAppConfig() {
+  try { localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(appConfig)); } catch (_) { /* ignore */ }
+}
+
+function applyUiConfig() {
+  const root = document.documentElement;
+  root.style.setProperty("--wb-accent", appConfig.ui.accent);
+  root.style.setProperty("--wb-accent-soft", hexToRgba(appConfig.ui.accent, 0.14));
+  root.style.setProperty("--wb-accent-ring", hexToRgba(appConfig.ui.accent, 0.9));
+  root.style.setProperty("--wb-bar-bg", appConfig.ui.toolbarBg);
+  root.style.setProperty("--wb-text", appConfig.ui.text);
+  root.style.setProperty("--wb-bg", appConfig.ui.homeBg);
+  root.style.setProperty("--wb-bar-border", appConfig.ui.border);
+  root.style.setProperty("--wb-icon", appConfig.ui.icon);
+  root.style.setProperty("--wb-icon-inv", appConfig.ui.iconInv);
+  root.style.setProperty("--wb-title", appConfig.ui.title);
+  root.style.setProperty("--wb-home-bg", appConfig.ui.homeIconBg);
+  root.style.setProperty("--wb-home-shadow", hexToRgba(appConfig.ui.homeIconBg, 0.32));
+  root.style.setProperty("--wb-home-contrast", luminanceOf(appConfig.ui.homeIconBg) < 0.75 ? "#ffffff" : "#3d2f29");
+  applyWhiteboardBackground();
+  applyDockLabels();
+}
+
+function applyBrushConfig() {
+  const b = appConfig.brush;
+  whiteboard.color = b.color;
+  whiteboard.width = b.width;
+  whiteboard.pressureEnabled = !!b.pressureEnabled;
+  whiteboard.pressureCoeff = b.pressureCoeff;
+  whiteboard.speedEnabled = !!b.speedEnabled;
+  whiteboard.speedCoeff = b.speedCoeff;
+  whiteboard.smoothing = b.smoothing;
+}
+
+function applyGraphConfig() {
+  if (window.ClassNestGraph && window.ClassNestGraph.configure) {
+    window.ClassNestGraph.configure({
+      showDots: !!appConfig.graph.showDots,
+      axisColor: appConfig.graph.axisColor,
+      axisWidth: appConfig.graph.axisWidth
+    });
+  }
+}
+
+function applyAllConfig() {
+  applyUiConfig();
+  applyBrushConfig();
+  applyGraphConfig();
+}
+
+function configToIni() {
+  const c = appConfig;
+  const lines = [];
+  lines.push("[ui]");
+  Object.keys(DEFAULT_CONFIG.ui).forEach((k) => lines.push(k + "=" + c.ui[k]));
+  lines.push("[brush]");
+  Object.keys(DEFAULT_CONFIG.brush).forEach((k) => lines.push(k + "=" + c.brush[k]));
+  lines.push("[graph]");
+  Object.keys(DEFAULT_CONFIG.graph).forEach((k) => lines.push(k + "=" + c.graph[k]));
+  lines.push("[myscript]");
+  lines.push("appKey=" + mathConfig.appKey);
+  lines.push("hmacKey=" + mathConfig.hmacKey);
+  return lines.join("\n");
+}
+
+function parseIni(text) {
+  const result = { ui: {}, brush: {}, graph: {}, myscript: {} };
+  let section = null;
+  String(text || "").split(/\r?\n/).forEach((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed[0] === "#" || trimmed[0] === ";") return;
+    const sec = /^\[(.+)\]$/.exec(trimmed);
+    if (sec) { section = sec[1].trim(); return; }
+    const kv = /^([^=]+)=(.*)$/.exec(trimmed);
+    if (!kv || !section || !result[section]) return;
+    result[section][kv[1].trim()] = kv[2].trim();
+  });
+  return result;
+}
+
+function applyImportedConfig(ini) {
+  const cfg = appConfig;
+  const c = parseIni(ini);
+  const isColor = (v) => /^#[0-9a-fA-F]{3,8}$/.test(String(v || ""));
+  if (c.ui) {
+    Object.keys(DEFAULT_CONFIG.ui).forEach((k) => {
+      if (k === "showLabels" || k === "showFeatureNotes" || k === "showUsageNotes") {
+        if (c.ui[k] !== undefined) cfg.ui[k] = c.ui[k] === "1" || c.ui[k] === "true";
+      } else if (isColor(c.ui[k])) cfg.ui[k] = c.ui[k];
+    });
+  }
+  if (c.brush) {
+    Object.keys(DEFAULT_CONFIG.brush).forEach((k) => {
+      if (k === "color") { if (isColor(c.brush.color)) cfg.brush.color = c.brush.color; }
+      else if (k === "pressureEnabled" || k === "speedEnabled") cfg.brush[k] = c.brush[k] === "1" || c.brush[k] === "true";
+      else { const num = Number(c.brush[k]); if (!Number.isNaN(num)) cfg.brush[k] = num; }
+    });
+  }
+  if (c.graph) {
+    if (c.graph.showDots !== undefined) cfg.graph.showDots = c.graph.showDots === "1" || c.graph.showDots === "true";
+    if (isColor(c.graph.axisColor)) cfg.graph.axisColor = c.graph.axisColor;
+    const aw = Number(c.graph.axisWidth);
+    if (!Number.isNaN(aw)) cfg.graph.axisWidth = aw;
+  }
+  if (c.myscript) {
+    if (c.myscript.appKey !== undefined) mathConfig.appKey = c.myscript.appKey;
+    if (c.myscript.hmacKey !== undefined) mathConfig.hmacKey = c.myscript.hmacKey;
+  }
+  saveAppConfig();
+  if (desktop && typeof desktop.saveMathConfig === "function") desktop.saveMathConfig(mathConfig.appKey, mathConfig.hmacKey).catch(() => {});
+  applyAllConfig();
+  wbRender();
+}
+
+async function exportConfigFile() {
+  const text = configToIni();
+  if (desktop && typeof desktop.saveFile === "function") {
+    await desktop.saveFile({ suggestedName: "config.ini", data: bytesToBase64(new TextEncoder().encode(text)), filterName: "配置文件", extensions: ["ini"] });
+  } else {
+    downloadBlob(new Blob([text]), "config.ini");
+  }
+}
+
+async function importConfigFile() {
+  const anchor = $("wbSettings") || $("wbHome") || document.body;
+  if (desktop && typeof desktop.openConfig === "function") {
+    const text = await desktop.openConfig();
+    if (!text) return;
+    applyImportedConfig(text);
+    openWbPanel("settings", anchor);
+  } else if (desktop && typeof desktop.openFile === "function") {
+    const file = await desktop.openFile();
+    if (!file || !file.data) return;
+    applyImportedConfig(new TextDecoder().decode(base64ToBytes(file.data)));
+    openWbPanel("settings", anchor);
+  }
+}
+
+window.addEventListener("storage", (event) => {
+  if (event.key !== CONFIG_STORAGE_KEY) return;
+  appConfig = loadConfig();
+  applyAllConfig();
+  wbRender();
+});
+
+applyAllConfig();
 
 function normalizeServer(value) {
   let raw = String(value || "").trim();
@@ -160,7 +383,7 @@ function showLogin() {
   if ($("login")) $("login").hidden = false;
   $("server").value = state.server || $("server").value;
   $("token").value = state.accessToken || $("token").value;
-  setBusy($("loginBtn"), false, "进入班级小窝");
+  setBusy($("loginBtn"), false, "进入雪屋");
 }
 
 function showDisplay() {
@@ -415,7 +638,7 @@ async function loginWithToken({ silent = false } = {}) {
     if (!silent) showLogin();
     return false;
   } finally {
-    setBusy($("loginBtn"), false, "进入班级小窝");
+    setBusy($("loginBtn"), false, "进入雪屋");
   }
 }
 
@@ -665,7 +888,7 @@ function renderHeader() {
   const name = (payload.settings && payload.settings.className) || state.className || "班级";
   $("className").textContent = name;
   $("schoolName").textContent = state.schoolName || "";
-  document.title = name + (state.schoolName ? " · " + state.schoolName : "") + " · 班级小窝大屏";
+  document.title = name + (state.schoolName ? " · " + state.schoolName : "") + " · 雪屋";
   $("statusBar").textContent = state.lastSync
     ? "最近同步 " + new Date(state.lastSync).toLocaleTimeString("zh-CN", { hour12: false }) + (state.lastError ? " · " + state.lastError : "")
     : "正在读取班级数据…";
@@ -915,8 +1138,49 @@ function wbPoint(event) {
   const rect = canvas.getBoundingClientRect();
   return {
     x: (event.clientX - rect.left - whiteboard.view.x) / whiteboard.view.scale,
-    y: (event.clientY - rect.top - whiteboard.view.y) / whiteboard.view.scale
+    y: (event.clientY - rect.top - whiteboard.view.y) / whiteboard.view.scale,
+    t: performance.now()
   };
+}
+
+function strokeWidthOptions() {
+  if (activeDocument()) {
+    return {
+      pressureEnabled: documentView.annotationPressureEnabled,
+      pressureCoeff: documentView.annotationPressureCoeff,
+      speedEnabled: documentView.annotationSpeedEnabled,
+      speedCoeff: documentView.annotationSpeedCoeff
+    };
+  }
+  return {
+    pressureEnabled: whiteboard.pressureEnabled,
+    pressureCoeff: whiteboard.pressureCoeff,
+    speedEnabled: whiteboard.speedEnabled,
+    speedCoeff: whiteboard.speedCoeff
+  };
+}
+
+function strokeWidth(base, pressure, speed, opts) {
+  let w = base;
+  if (opts && opts.pressureEnabled) {
+    const p = (typeof pressure === "number" && isFinite(pressure)) ? Math.min(1, Math.max(0, pressure)) : 0.5;
+    w *= 1 + opts.pressureCoeff * (1.3 * p - 0.65);
+  }
+  if (opts && opts.speedEnabled && typeof speed === "number" && isFinite(speed) && speed > 0) {
+    w *= Math.max(0.15, 1 / (1 + opts.speedCoeff * speed));
+  }
+  return Math.max(0.5, w);
+}
+
+function smoothPenPoint(prev, raw, amount) {
+  if (!amount || !prev) return raw;
+  const k = 1 - amount;
+  const point = {
+    x: prev.x + (raw.x - prev.x) * k,
+    y: prev.y + (raw.y - prev.y) * k
+  };
+  if (typeof raw.w === "number") point.w = raw.w;
+  return point;
 }
 
 function wbDrawStroke(ctx, op) {
@@ -925,17 +1189,42 @@ function wbDrawStroke(ctx, op) {
   if (op.type === "eraser") ctx.globalCompositeOperation = "destination-out";
   ctx.strokeStyle = op.type === "eraser" ? "rgba(0,0,0,1)" : op.color;
   ctx.fillStyle = op.color;
-  ctx.lineWidth = op.width;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.beginPath();
-  if (op.points.length === 1) {
-    ctx.arc(op.points[0].x, op.points[0].y, op.width / 2, 0, Math.PI * 2);
-    ctx.fill();
+
+  const hasVarWidth = op.type === "pen" && op.points.some((p) => typeof p.w === "number");
+
+  if (!hasVarWidth) {
+    ctx.lineWidth = op.width;
+    ctx.beginPath();
+    if (op.points.length === 1) {
+      ctx.arc(op.points[0].x, op.points[0].y, op.width / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.moveTo(op.points[0].x, op.points[0].y);
+      for (let i = 1; i < op.points.length; i += 1) ctx.lineTo(op.points[i].x, op.points[i].y);
+      ctx.stroke();
+    }
   } else {
-    ctx.moveTo(op.points[0].x, op.points[0].y);
-    for (let i = 1; i < op.points.length; i += 1) ctx.lineTo(op.points[i].x, op.points[i].y);
-    ctx.stroke();
+    if (op.points.length === 1) {
+      const w = op.points[0].w || op.width;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(op.points[0].x, op.points[0].y, w / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      for (let i = 1; i < op.points.length; i += 1) {
+        const a = op.points[i - 1];
+        const b = op.points[i];
+        const wa = typeof a.w === "number" ? a.w : op.width;
+        const wb = typeof b.w === "number" ? b.w : op.width;
+        ctx.lineWidth = Math.max(0.5, (wa + wb) / 2);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+    }
   }
   ctx.restore();
 }
@@ -1009,8 +1298,32 @@ function wbRender() {
       cssH: canvas.height / whiteboard.dpr,
       dpr: whiteboard.dpr,
       view: whiteboard.view,
-      dark: whiteboardBackgroundKey === "black" || whiteboardBackgroundKey === "green"
+      dark: whiteboardDark
     });
+  }
+  if (whiteboard.graphMode === "bounds" && window.ClassNestGraph) {
+    const graphObj = window.ClassNestGraph.active();
+    if (graphObj) drawGraphBoundsFrame(ctx, graphObj, whiteboard.boundsHover);
+  }
+  if (whiteboard.graphMode === "moveOrigin" && window.ClassNestGraph) {
+    const graphObj = window.ClassNestGraph.active();
+    if (graphObj) drawGraphOriginMove(ctx, graphObj);
+  }
+  if ((whiteboard.graphMode === "framing" || whiteboard.graphMode === "origin") && whiteboard.frameStart && whiteboard.frameCurrent) {
+    const a = whiteboard.frameStart;
+    const b = whiteboard.frameCurrent;
+    const minX = Math.min(a.x, b.x);
+    const maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = hexToRgba(appConfig.ui.accent, 0.9);
+    ctx.lineWidth = 2 / whiteboard.view.scale;
+    ctx.fillStyle = hexToRgba(appConfig.ui.accent, 0.08);
+    ctx.fillRect(minX, minY, maxX - minX, maxY - minY);
+    ctx.strokeRect(minX, minY, maxX - minX, maxY - minY);
+    ctx.restore();
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
@@ -1033,18 +1346,22 @@ function resizeWhiteboard() {
 
 function wbSetTool(tool) {
   whiteboard.tool = tool;
-  if (activeDocument() && (tool === "pen" || tool === "eraser")) {
-    documentView.annotationMode = true;
-    $("wbDocAnnotate").classList.add("on");
-    documentView.inkPages.forEach((ink) => { if (ink) ink.canvas.style.pointerEvents = "auto"; });
+  if (activeDocument()) {
+    if (tool === "pen" || tool === "eraser") {
+      documentView.annotationMode = true;
+      $("wbDocAnnotate").classList.add("on");
+      documentView.inkPages.forEach((ink) => { if (ink) ink.canvas.style.pointerEvents = "auto"; });
+    } else if (tool === "arrow") {
+      documentView.annotationMode = false;
+      $("wbDocAnnotate").classList.remove("on");
+      documentView.inkPages.forEach((ink) => { if (ink) ink.canvas.style.pointerEvents = "none"; });
+    }
   }
   whiteboard.drawing = null;
   whiteboard.eraserCursor = null;
-  const center = document.querySelector(".wb-center");
-  if (!center) return;
-  center.querySelectorAll(".wb-btn").forEach((button) => button.classList.toggle("on", button.dataset.wbPanel === tool));
+  document.querySelectorAll(".wb-tool[data-wb-panel]").forEach((button) => button.classList.toggle("on", button.dataset.wbPanel === tool));
   const canvas = whiteboard.canvas;
-  if (canvas) canvas.style.cursor = tool === "eraser" ? "none" : tool === "shape" ? "crosshair" : "crosshair";
+  if (canvas) canvas.style.cursor = tool === "eraser" ? "none" : tool === "shape" ? "crosshair" : tool === "arrow" ? "default" : "crosshair";
   wbRender();
   documentView.inkPages.forEach((ink) => { if (ink) { ink.eraserCursor = null; redrawInkLayer(ink); } });
 }
@@ -1060,10 +1377,32 @@ function wbRedo() {
   wbRender();
 }
 function wbClear() {
-  if (!whiteboard.ops.length) return;
-  if (!window.confirm("清空当前无限白板上的全部笔迹吗？")) return;
+  const hasContent = whiteboard.ops.length > 0 || (window.ClassNestGraph && window.ClassNestGraph.graphCount && window.ClassNestGraph.graphCount() > 0);
+  if (!hasContent) return;
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>清屏</h3><p class="wb-note">清空前要保存为 PNG 吗？</p>' +
+    '<button class="wb-pop-main" data-wb-clear="save">保存 PNG 并清屏</button>' +
+    '<button class="wb-pop-main" data-wb-clear="direct">直接清屏</button>' +
+    '<button class="wb-pop-main" data-wb-clear="cancel">取消</button>';
+  pop.hidden = false;
+  const anchor = document.querySelector('[data-wb-panel="tools"]') || $("wbHome") || document.body;
+  wbPanelPosition(anchor);
+  pop.querySelectorAll('[data-wb-clear]').forEach((btn) => btn.addEventListener('click', () => {
+    const action = btn.dataset.wbClear;
+    closeWbPanel();
+    if (action === "save") wbExport();
+    if (action === "save" || action === "direct") wbClearNow();
+  }));
+}
+
+function wbClearNow() {
   whiteboard.ops = [];
   whiteboard.redo = [];
+  whiteboard.graphMode = null;
+  whiteboard.frameStart = null;
+  whiteboard.frameCurrent = null;
+  if (window.ClassNestGraph && window.ClassNestGraph.clearAll) window.ClassNestGraph.clearAll();
   wbRender();
 }
 
@@ -1081,6 +1420,21 @@ function wbExport() {
   a.download = "无限白板_" + todayStr() + ".png";
   a.href = out.toDataURL("image/png");
   a.click();
+}
+
+async function saveOverlayScreenshot() {
+  const source = whiteboard.canvas;
+  if (!source) return;
+  const out = document.createElement("canvas");
+  out.width = source.width;
+  out.height = source.height;
+  out.getContext("2d").drawImage(source, 0, 0);
+  const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
+  if (!blob) {
+    openWbPanelMessage("保存失败", "无法生成 PNG 图片。");
+    return;
+  }
+  await saveBlobWithDialog(blob, "透明书写_" + todayStr() + ".png", "PNG 图片", ["png"]);
 }
 
 function wbImportFile(file) {
@@ -1119,22 +1473,30 @@ function wbImportFile(file) {
 
 function applyWhiteboardBackground() {
   const canvas = $("whiteboardCanvas");
-  const bg = WB_BACKGROUNDS[whiteboardBackgroundKey] || WB_BACKGROUNDS.green;
   if (!canvas) return;
-  canvas.style.backgroundColor = bg.color;
-  canvas.style.backgroundImage = "radial-gradient(" + bg.grid + " 1.1px, transparent 1.1px)";
-  canvas.style.backgroundSize = "28px 28px";
+  whiteboardDark = luminanceOf(appConfig.ui.canvasBg) < 0.45;
+  if (overlayMode) {
+    // 透明书写模式：白板必须保持透明，任何配置刷新都不能把它画出来
+    canvas.style.backgroundColor = "transparent";
+    canvas.style.backgroundImage = "none";
+    return;
+  }
+  canvas.style.backgroundColor = appConfig.ui.canvasBg;
+  canvas.style.backgroundImage = "none";
 }
 
 function currentWhiteboardBackground() {
-  return WB_BACKGROUNDS[whiteboardBackgroundKey] || WB_BACKGROUNDS.green;
+  return { label: "白板", color: appConfig.ui.canvasBg, grid: appConfig.ui.border };
 }
 
-function setWhiteboardBackground(key) {
-  if (!WB_BACKGROUNDS[key]) return;
-  whiteboardBackgroundKey = key;
-  try { localStorage.setItem("classnest_whiteboard_background", key); } catch (_) { /* ignore */ }
-  applyWhiteboardBackground();
+function applyDockLabels() {
+  const dock = $("wbDock");
+  if (dock) dock.classList.toggle("icon-only", !appConfig.ui.showLabels);
+  if (document.body) {
+    document.body.classList.toggle("wb-no-labels", !appConfig.ui.showLabels);
+    document.body.classList.toggle("wb-hide-features", !appConfig.ui.showFeatureNotes);
+    document.body.classList.toggle("wb-hide-usage", !appConfig.ui.showUsageNotes);
+  }
 }
 
 function base64ToBytes(value) {
@@ -1202,6 +1564,11 @@ function whiteboardContentBounds() {
       add(op.x, op.y); add(op.x + op.w, op.y + op.h);
     }
   });
+  const graph = window.ClassNestGraph;
+  if (graph) {
+    const gb = graph.contentBounds();
+    if (gb) { add(gb.minX, gb.minY); add(gb.maxX, gb.maxY); }
+  }
   if (!Number.isFinite(minX)) {
     const rect = whiteboard.canvas.getBoundingClientRect();
     minX = 0; minY = 0; maxX = rect.width; maxY = rect.height;
@@ -1230,6 +1597,10 @@ async function saveWhiteboardImage() {
     else if (op.type === "shape") wbDrawShape(contentCtx, op);
     else if (op.type === "image" && op.image) contentCtx.drawImage(op.image, op.x, op.y, op.w, op.h);
   });
+  const graph = window.ClassNestGraph;
+  if (graph) {
+    graph.renderWorld(contentCtx, { minX: bounds.x, minY: bounds.y, maxX: bounds.x + bounds.width, maxY: bounds.y + bounds.height }, whiteboardDark);
+  }
   const canvas = document.createElement("canvas");
   canvas.width = bounds.width;
   canvas.height = bounds.height;
@@ -1244,6 +1615,40 @@ async function saveWhiteboardImage() {
     return;
   }
   await saveBlobWithDialog(blob, "无限白板_" + todayStr() + ".jpg", "JPEG 图片", ["jpg", "jpeg"]);
+}
+
+async function captureScreenData() {
+  if (!desktop || typeof desktop.captureScreen !== "function") return null;
+  const hideSelectors = [".wb-bottom", "#wbHint", "#wbPopover", "#overlayWheelRing", "#wbDocViewer .wb-doc-topbar"];
+  const hidden = [];
+  hideSelectors.forEach((selector) => {
+    document.querySelectorAll(selector).forEach((el) => {
+      if (el.style.visibility === "hidden" || getComputedStyle(el).display === "none") return;
+      hidden.push({ el, prev: el.style.visibility });
+      el.style.visibility = "hidden";
+    });
+  });
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  try {
+    return await desktop.captureScreen();
+  } finally {
+    hidden.forEach((item) => { item.el.style.visibility = item.prev; });
+  }
+}
+
+async function saveScreenScreenshot() {
+  const data = await captureScreenData();
+  if (!data) {
+    await saveWhiteboardImage();
+    return;
+  }
+  const suggestedName = "全屏截图_" + todayStr() + ".png";
+  if (desktop && typeof desktop.saveFile === "function") {
+    const saved = await desktop.saveFile({ suggestedName, data, filterName: "PNG 图片", extensions: ["png"] });
+    if (!saved) openWbPanelMessage("保存失败", "未能保存截图。");
+    return;
+  }
+  downloadBlob(new Blob([base64ToBytes(data)], { type: "image/png" }), suggestedName);
 }
 
 async function chooseNativeFile() {
@@ -1311,7 +1716,7 @@ function addPdfInkAnnotation(pdfDoc, page, ink, op) {
   annotation.set(PDFName.of("C"), pdfColorArray(ctx, op.color));
   annotation.set(PDFName.of("F"), PDFNumber.of(4));
   annotation.set(PDFName.of("P"), page.ref);
-  annotation.set(PDFName.of("Contents"), PDFHexString.fromText("班级小窝批注"));
+  annotation.set(PDFName.of("Contents"), PDFHexString.fromText("雪屋批注"));
   const border = PDFDict.withContext(ctx);
   border.set(PDFName.of("W"), PDFNumber.of(width));
   border.set(PDFName.of("S"), PDFName.of("S"));
@@ -1476,7 +1881,38 @@ async function saveDocumentToOriginal(doc) {
 async function saveCurrentContent() {
   const doc = activeDocument();
   if (doc) await saveDocumentToOriginal(doc);
-  else await saveWhiteboardImage();
+  else await saveScreenScreenshot();
+}
+
+async function saveImageAs(doc) {
+  const ext = (doc.name && doc.name.split(".").pop()) || "png";
+  const blob = new Blob([doc.buffer]);
+  await saveBlobWithDialog(blob, doc.name || ("图片." + ext), "图片", [ext === "jpg" || ext === "jpeg" ? "jpg" : ext]);
+}
+
+async function saveAsCurrentContent() {
+  const doc = activeDocument();
+  if (doc) {
+    try {
+      docShowStatus("正在另存为…");
+      const originalPath = doc.path;
+      doc.path = null;
+      try {
+        if (doc.type === "pdf") await savePdfDocument(doc);
+        else if (doc.type === "pptx") await savePptxDocument(doc);
+        else if (doc.type === "docx") await saveDocxDocument(doc);
+        else if (doc.type === "image") await saveImageAs(doc);
+      } finally {
+        doc.path = originalPath;
+      }
+      docShowStatus("已另存为");
+    } catch (error) {
+      docShowStatus("另存为失败");
+      openWbPanelMessage("另存为失败", String((error && error.message) || error));
+    }
+  } else {
+    await saveScreenScreenshot();
+  }
 }
 
 /* ============ PDF / Word / PPT 文档 ============ */
@@ -1554,6 +1990,7 @@ function setDocumentZoom(value) {
   if (!doc) {
     whiteboard.view.scale = next;
     wbRender();
+    updateZoomSlider();
     return;
   }
   documentView.zoom = next;
@@ -1563,6 +2000,7 @@ function setDocumentZoom(value) {
     documentView.imageY = 0;
   }
   applyDocumentZoom();
+  updateZoomSlider();
 }
 
 function showDocumentLoading(message) {
@@ -1654,7 +2092,18 @@ async function openDocumentFile(file, sourcePath) {
   if (type === "pptx" || type === "docx") {
     openWbPanelMessage("打开文件", "正在将 " + documentTypeLabel(type) + " 转换为 PDF…");
     try {
-      const pdfBuffer = type === "pptx" ? await pptxToPdf(doc.buffer) : await docxToPdf(doc.buffer);
+      let pdfBuffer = null;
+      if (desktop && typeof desktop.officeToPdf === "function") {
+        try {
+          const base64Pdf = await desktop.officeToPdf({ data: bytesToBase64(new Uint8Array(doc.buffer)), ext: type });
+          if (base64Pdf) pdfBuffer = base64ToBytes(base64Pdf).buffer;
+        } catch (nativeError) {
+          console.warn("原生 Office 转 PDF 失败，回退到内置转换：", nativeError);
+        }
+      }
+      if (!pdfBuffer) {
+        pdfBuffer = type === "pptx" ? await pptxToPdf(doc.buffer) : await docxToPdf(doc.buffer);
+      }
       if (pdfBuffer) {
         doc.type = "pdf";
         doc.buffer = pdfBuffer;
@@ -1669,9 +2118,118 @@ async function openDocumentFile(file, sourcePath) {
   await showDocumentFile(id);
 }
 
+function svgStripForeignObject(svg) {
+  const NS = "http://www.w3.org/2000/svg";
+  const fos = Array.from(svg.querySelectorAll("foreignObject"));
+  for (const fo of fos) {
+    const div = fo.querySelector("div") || fo;
+    const divStyle = div.getAttribute("style") || "";
+    let padTop = 0;
+    let padLeft = 0;
+    const pad = divStyle.match(/padding:\s*([^;]+)/i);
+    if (pad) {
+      const pv = pad[1].trim().split(/\s+/).map(parseFloat);
+      padTop = pv[0] || 0;
+      padLeft = (pv.length > 1 ? pv[1] : pv[0]) || 0;
+    }
+    const ps = Array.from(div.querySelectorAll("p"));
+    const lines = ps.length ? ps : [div];
+    const group = document.createElementNS(NS, "g");
+    const foX = parseFloat(fo.getAttribute("x")) || 0;
+    const foY = parseFloat(fo.getAttribute("y")) || 0;
+    group.setAttribute("transform", "translate(" + foX + "," + foY + ")");
+    let y = padTop;
+    for (const line of lines) {
+      const text = (line.textContent || "").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      let fontSize = 16;
+      let fill = "#000000";
+      let bold = false;
+      const styled = line.querySelector("span[style]") || line;
+      const st = styled.getAttribute("style") || "";
+      const fs = st.match(/font-size:\s*([\d.]+)px/i);
+      if (fs) fontSize = parseFloat(fs[1]);
+      const cl = st.match(/color:\s*(#[0-9a-fA-F]{3,8}|rgba?\([^)]*\))/i);
+      if (cl) fill = cl[1];
+      if (/font-weight:\s*(bold|[6-9]00)/i.test(st)) bold = true;
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", String(padLeft));
+      t.setAttribute("y", String(y + fontSize * 0.85));
+      t.setAttribute("font-size", String(fontSize));
+      t.setAttribute("fill", fill);
+      if (bold) t.setAttribute("font-weight", "bold");
+      t.textContent = text;
+      group.appendChild(t);
+      y += fontSize * 1.2;
+    }
+    fo.parentNode.replaceChild(group, fo);
+  }
+  return svg;
+}
+
+async function svgInlineImages(svg) {
+  const images = Array.from(svg.querySelectorAll("image"));
+  for (const image of images) {
+    const href = image.getAttribute("href") || image.getAttribute("xlink:href") || "";
+    if (!href.startsWith("blob:")) continue;
+    try {
+      const resp = await fetch(href);
+      const blob = await resp.blob();
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error("读取图片失败"));
+        reader.readAsDataURL(blob);
+      });
+      image.setAttribute("href", dataUrl);
+      image.removeAttribute("xlink:href");
+    } catch (error) {
+      console.warn("内联 PPT 图片失败:", error);
+    }
+  }
+  return svg;
+}
+
+async function rasterizePptxSlide(presentation, index, width, height) {
+  const api = window.PPTXViewer;
+  const container = document.createElement("div");
+  container.style.cssText = "position:fixed;left:-20000px;top:0;width:" + width + "px;height:" + height + "px;";
+  document.body.appendChild(container);
+  try {
+    api.renderSlideToElement(presentation, index, container, { width, height });
+    const svg = container.querySelector("svg");
+    if (!svg) throw new Error("PPT 页面渲染失败");
+    svgStripForeignObject(svg);
+    await svgInlineImages(svg);
+    const svgStr = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => reject(new Error("PPT 页面光栅化失败"));
+        image.src = url;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      return canvas;
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  } finally {
+    container.remove();
+  }
+}
+
 async function pptxToPdf(buffer) {
   const api = window.PPTXViewer;
-  if (!api || typeof api.loadPresentation !== "function" || typeof api.renderSlideToCanvas !== "function") {
+  if (!api || typeof api.loadPresentation !== "function" || typeof api.renderSlideToElement !== "function") {
     throw new Error("PPT 转换组件未加载");
   }
   if (!window.PDFLib || typeof window.PDFLib.PDFDocument !== "function") throw new Error("PDF 组件未加载");
@@ -1685,10 +2243,7 @@ async function pptxToPdf(buffer) {
   const pageHeight = Math.max(1, Math.round(pageWidth * ratio));
   const pdf = await window.PDFLib.PDFDocument.create();
   for (let i = 0; i < count; i += 1) {
-    const canvas = document.createElement("canvas");
-    canvas.width = renderWidth;
-    canvas.height = renderHeight;
-    await api.renderSlideToCanvas(presentation, i, canvas);
+    const canvas = await rasterizePptxSlide(presentation, i, renderWidth, renderHeight);
     const image = await pdf.embedPng(dataUrlToBase64(canvas.toDataURL("image/png")));
     const page = pdf.addPage([pageWidth, pageHeight]);
     page.drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight });
@@ -1700,42 +2255,146 @@ async function rasterizeElementToCanvas(element, styleText, scale) {
   const rect = element.getBoundingClientRect();
   const width = Math.max(1, Math.round(rect.width));
   const height = Math.max(1, Math.round(rect.height));
-  const clone = element.cloneNode(true);
-  clone.style.margin = "0";
-  clone.style.boxShadow = "none";
-  const serialized = new XMLSerializer().serializeToString(clone);
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
-    '<foreignObject width="100%" height="100%">' +
-    '<div xmlns="http://www.w3.org/1999/xhtml" style="margin:0;padding:0;width:' + width + 'px;height:' + height + 'px;">' +
-    (styleText ? '<style>' + styleText + '</style>' : '') + serialized +
-    '</div></foreignObject></svg>';
-  const blob = new Blob([svg], { type: "image/svg+xml;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  try {
-    const image = await new Promise((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("页面光栅化失败"));
-      img.src = url;
-    });
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas;
-  } finally {
-    URL.revokeObjectURL(url);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale, scale);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+
+  const els = [element, ...element.querySelectorAll("*")];
+  for (const el of els) {
+    const bg = getComputedStyle(el).backgroundColor;
+    if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") {
+      const r = el.getBoundingClientRect();
+      ctx.fillStyle = bg;
+      ctx.fillRect(r.left - rect.left, r.top - rect.top, r.width, r.height);
+    }
   }
+
+  const images = Array.from(element.querySelectorAll("img"));
+  await Promise.all(images.map((img) => new Promise((resolve) => {
+    if (img.complete && img.naturalWidth > 0) { resolve(); return; }
+    const done = () => resolve();
+    img.addEventListener("load", done, { once: true });
+    img.addEventListener("error", done, { once: true });
+  })));
+  for (const img of images) {
+    const r = img.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    try { ctx.drawImage(img, r.left - rect.left, r.top - rect.top, r.width, r.height); } catch (_) { /* ignore */ }
+  }
+
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => (node.parentElement && /^(SCRIPT|STYLE|NOSCRIPT)$/i.test(node.parentElement.tagName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+
+  for (const node of nodes) {
+    const text = node.textContent || "";
+    if (!text.trim()) continue;
+    const cs = getComputedStyle(node.parentElement);
+    const fontSize = parseFloat(cs.fontSize) || 16;
+    const color = cs.color || "#000000";
+    const weight = parseFloat(cs.fontWeight) || 400;
+    const italic = cs.fontStyle === "italic";
+    const family = cs.fontFamily || "sans-serif";
+    ctx.fillStyle = color;
+    ctx.textBaseline = "alphabetic";
+    ctx.font = (italic ? "italic " : "") + (weight >= 600 ? "bold " : "") + fontSize + "px " + family;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lineRects = Array.from(range.getClientRects());
+    let start = 0;
+    for (const lr of lineRects) {
+      if (lr.width <= 0 || lr.height <= 0) continue;
+      if (start >= text.length) break;
+      let lo = start + 1;
+      let hi = text.length;
+      let end = start + 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const r = document.createRange();
+        r.setStart(node, start);
+        r.setEnd(node, mid);
+        if (r.getBoundingClientRect().bottom <= lr.bottom + 0.5) { end = mid; lo = mid + 1; }
+        else { hi = mid - 1; }
+      }
+      const lineText = text.slice(start, end);
+      if (lineText.trim()) {
+        const x = lr.left - rect.left;
+        const y = lr.bottom - fontSize * 0.2;
+        ctx.fillText(lineText, x, y);
+      }
+      start = end;
+    }
+  }
+  return canvas;
+}
+
+async function docxPageSizePx(buffer) {
+  try {
+    if (!window.JSZip) return null;
+    const zip = await window.JSZip.loadAsync(buffer);
+    const xml = await zip.file("word/document.xml").async("string");
+    const tag = /<w:pgSz\b[^>]*>/.exec(xml);
+    if (tag) {
+      const w = /w:w="(\d+)"/.exec(tag[0]);
+      const h = /w:h="(\d+)"/.exec(tag[0]);
+      if (w && h) {
+        const width = Number(w[1]) / 15;
+        const height = Number(h[1]) / 15;
+        if (width > 0 && height > 0) return { width, height };
+      }
+    }
+  } catch (_) { /* ignore */ }
+  return null;
+}
+
+function sliceCanvasIntoPages(canvas, pageHeightCss, scale) {
+  const pageHeight = Math.max(1, Math.round(pageHeightCss * scale));
+  if (canvas.height <= pageHeight) return [canvas];
+  const ctx = canvas.getContext("2d");
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  const width = canvas.width;
+  const isBlankRow = (y) => {
+    const base = y * width;
+    for (let x = 0; x < width; x += 2) {
+      const i = (base + x) * 4;
+      if (data[i] < 245 || data[i + 1] < 245 || data[i + 2] < 245) return false;
+    }
+    return true;
+  };
+  const chunks = [];
+  let y0 = 0;
+  while (y0 < canvas.height) {
+    let y1 = Math.min(canvas.height, y0 + pageHeight);
+    if (y1 < canvas.height) {
+      const minY = y0 + Math.floor(pageHeight * 0.6);
+      for (let y = y1; y >= minY; y -= 1) {
+        if (isBlankRow(y)) { y1 = y; break; }
+      }
+    }
+    const h = y1 - y0;
+    if (h <= 0) break;
+    const chunk = document.createElement("canvas");
+    chunk.width = canvas.width;
+    chunk.height = h;
+    chunk.getContext("2d").drawImage(canvas, 0, y0, canvas.width, h, 0, 0, canvas.width, h);
+    chunks.push(chunk);
+    y0 = y1;
+  }
+  return chunks;
 }
 
 async function docxToPdf(buffer) {
   if (!window.docx || typeof window.docx.renderAsync !== "function") throw new Error("Word 转换组件未加载");
   if (!window.PDFLib || typeof window.PDFLib.PDFDocument !== "function") throw new Error("PDF 组件未加载");
+  const pageSize = (await docxPageSizePx(buffer)) || { width: 794, height: 1123 };
   const holder = document.createElement("div");
-  holder.style.cssText = "position:fixed;left:-20000px;top:0;width:794px;background:#fff;visibility:hidden;";
+  holder.style.cssText = "position:fixed;left:-20000px;top:0;width:" + Math.round(pageSize.width) + "px;background:#fff;visibility:hidden;";
   document.body.appendChild(holder);
   try {
     await window.docx.renderAsync(buffer, holder, undefined, {
@@ -1748,21 +2407,26 @@ async function docxToPdf(buffer) {
       renderHeaders: true,
       renderFooters: true,
       renderFootnotes: true,
-      renderEndnotes: true
+      renderEndnotes: true,
+      ignoreLastRenderedPageBreak: false
     });
-    const sections = [...holder.querySelectorAll("section.docx")];
+    const sections = [...holder.querySelectorAll("section")];
     if (!sections.length) throw new Error("Word 中没有可转换的页面");
     const styleText = [...holder.querySelectorAll("style")].map((style) => style.textContent || "").join("\n");
+    const pxToPt = 72 / 96;
     const pdf = await window.PDFLib.PDFDocument.create();
     for (let i = 0; i < sections.length; i += 1) {
       const section = sections[i];
       const rect = section.getBoundingClientRect();
-      const pageWidth = Math.max(1, Math.round(rect.width));
-      const pageHeight = Math.max(1, Math.round(rect.height));
+      const pageWidthPt = Math.max(1, Math.round(rect.width * pxToPt));
       const canvas = await rasterizeElementToCanvas(section, styleText, 2);
-      const image = await pdf.embedPng(dataUrlToBase64(canvas.toDataURL("image/png")));
-      const page = pdf.addPage([pageWidth, pageHeight]);
-      page.drawImage(image, { x: 0, y: 0, width: pageWidth, height: pageHeight });
+      const chunks = sliceCanvasIntoPages(canvas, pageSize.height, 2);
+      for (const chunk of chunks) {
+        const pageHeightPt = Math.max(1, Math.round((chunk.height / 2) * pxToPt));
+        const image = await pdf.embedPng(dataUrlToBase64(chunk.toDataURL("image/png")));
+        const page = pdf.addPage([pageWidthPt, pageHeightPt]);
+        page.drawImage(image, { x: 0, y: 0, width: pageWidthPt, height: pageHeightPt });
+      }
     }
     return await pdf.save();
   } finally {
@@ -1805,7 +2469,8 @@ function inkPoint(event, ink) {
   const rect = ink.canvas.getBoundingClientRect();
   return {
     x: ((event.clientX - rect.left) / Math.max(1, rect.width)) * ink.pageWidth,
-    y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * ink.pageHeight
+    y: ((event.clientY - rect.top) / Math.max(1, rect.height)) * ink.pageHeight,
+    t: performance.now()
   };
 }
 
@@ -1814,11 +2479,13 @@ function inkPointerDown(event, ink) {
   if (event.pointerType === "touch") return;
   event.preventDefault();
   event.stopPropagation();
+  const point = inkPoint(event, ink);
+  if (whiteboard.tool === "pen") point.w = strokeWidth(documentView.annotationWidth, event.pressure, 0, strokeWidthOptions());
   ink.drawing = {
     type: whiteboard.tool === "eraser" ? "eraser" : "pen",
     color: documentView.annotationColor,
     width: whiteboard.tool === "eraser" ? documentView.annotationEraserWidth : documentView.annotationWidth,
-    points: [inkPoint(event, ink)]
+    points: [point]
   };
   ink.ops.push(ink.drawing);
   ink.canvas.setPointerCapture(event.pointerId);
@@ -1835,7 +2502,16 @@ function inkPointerMove(event, ink) {
     return;
   }
   event.preventDefault();
-  ink.drawing.points.push(inkPoint(event, ink));
+  const point = inkPoint(event, ink);
+  if (ink.drawing.type === "pen") {
+    const prev = ink.drawing.points[ink.drawing.points.length - 1];
+    const dt = point.t - prev.t;
+    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
+    point.w = strokeWidth(documentView.annotationWidth, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    ink.drawing.points.push(smoothPenPoint(prev, point, documentView.annotationSmoothing));
+  } else {
+    ink.drawing.points.push(point);
+  }
   if (whiteboard.tool === "eraser") ink.eraserCursor = inkPoint(event, ink);
   redrawInkLayer(ink);
 }
@@ -1969,7 +2645,8 @@ async function renderDocxDocument(doc) {
     renderHeaders: true,
     renderFooters: true,
     renderFootnotes: true,
-    renderEndnotes: true
+    renderEndnotes: true,
+    ignoreLastRenderedPageBreak: false
   });
   const pages = [...stage.querySelectorAll("section")];
   documentView.pageEls = pages;
@@ -2101,13 +2778,28 @@ function wbPanelPosition(anchor) {
   const pop = $("wbPopover");
   if (!pop || !anchor) return;
   const rect = anchor.getBoundingClientRect();
-  pop.style.bottom = String(window.innerHeight - rect.top + 18) + "px";
-  pop.style.top = "auto";
+  const margin = 12;
+  const spaceAbove = rect.top - margin;
+  const spaceBelow = window.innerHeight - rect.bottom - margin;
+  pop.style.maxHeight = Math.max(120, Math.max(spaceAbove, spaceBelow)) + "px";
+  pop.style.top = "0px";
+  pop.style.bottom = "auto";
   pop.style.left = "0px";
+  pop.style.transform = "none";
   requestAnimationFrame(() => {
     const width = pop.offsetWidth || 240;
-    const left = Math.max(10, Math.min(window.innerWidth - width - 10, rect.left + rect.width / 2 - width / 2));
-    pop.style.left = String(left) + "px";
+    const height = pop.offsetHeight;
+    if (overlayMode) {
+      pop.style.left = String(margin) + "px";
+      pop.style.top = String(Math.max(margin, Math.min(window.innerHeight - margin - height, (window.innerHeight - height) / 2))) + "px";
+      pop.style.bottom = "auto";
+      return;
+    }
+    pop.style.left = String(Math.max(margin, Math.min(window.innerWidth - width - margin, rect.left + rect.width / 2 - width / 2))) + "px";
+    let top = (height <= spaceAbove || spaceAbove >= spaceBelow) ? (rect.top - margin - height) : (rect.bottom + margin);
+    top = Math.max(margin, Math.min(window.innerHeight - margin - height, top));
+    pop.style.top = String(top) + "px";
+    pop.style.bottom = "auto";
   });
 }
 
@@ -2141,10 +2833,31 @@ function wbColorRow() {
 }
 
 function bindWbPanelActions(pop, anchor) {
-  pop.querySelectorAll('[data-wb-bg]').forEach((button) => button.addEventListener('click', () => {
-    setWhiteboardBackground(button.dataset.wbBg);
+  pop.querySelectorAll('[data-wb-color-menu]').forEach((button) => button.addEventListener('click', () => {
+    openWbPanel('color', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-color-back]').forEach((button) => button.addEventListener('click', () => {
     openWbPanel('settings', anchor);
   }));
+  pop.querySelectorAll('[data-wb-color-ui],[data-wb-color-brush],[data-wb-color-graph]').forEach((input) => {
+    const apply = () => {
+      if (input.dataset.wbColorUi) appConfig.ui[input.dataset.wbColorUi] = input.value;
+      else if (input.dataset.wbColorBrush) appConfig.brush[input.dataset.wbColorBrush] = input.value;
+      else if (input.dataset.wbColorGraph) appConfig.graph[input.dataset.wbColorGraph] = input.value;
+      applyAllConfig();
+      saveAppConfig();
+      wbRender();
+    };
+    input.addEventListener('input', apply);
+    input.addEventListener('change', apply);
+  });
+  pop.querySelectorAll('[data-wb-config-ui="showLabels"],[data-wb-config-ui="showFeatureNotes"],[data-wb-config-ui="showUsageNotes"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      appConfig.ui[input.dataset.wbConfigUi] = input.checked;
+      applyAllConfig();
+      saveAppConfig();
+    });
+  });
   pop.querySelectorAll('[data-wb-doc]').forEach((button) => button.addEventListener('click', () => {
     showDocumentFile(button.dataset.wbDoc);
   }));
@@ -2169,6 +2882,46 @@ function bindWbPanelActions(pop, anchor) {
     if (activeDocument()) documentView.annotationWidth = Number(width.value);
     else whiteboard.width = Number(width.value);
   });
+  const smoothingRange = pop.querySelector('[data-wb-smoothing-range]');
+  if (smoothingRange) smoothingRange.addEventListener('input', () => {
+    const value = Number(smoothingRange.value);
+    if (activeDocument()) documentView.annotationSmoothing = value;
+    else whiteboard.smoothing = value;
+    const note = pop.querySelector('[data-wb-smoothing-note]');
+    if (note) note.textContent = "防抖（平滑）：" + Math.round(value * 100) + "%";
+  });
+  const pressureToggle = pop.querySelector('[data-wb-pressure-toggle]');
+  const pressureCoeff = pop.querySelector('[data-wb-pressure-coeff]');
+  if (pressureToggle && pressureCoeff) {
+    pressureToggle.addEventListener('change', () => {
+      if (activeDocument()) documentView.annotationPressureEnabled = pressureToggle.checked;
+      else whiteboard.pressureEnabled = pressureToggle.checked;
+      pressureCoeff.disabled = !pressureToggle.checked;
+    });
+    pressureCoeff.addEventListener('input', () => {
+      const value = Number(pressureCoeff.value);
+      if (activeDocument()) documentView.annotationPressureCoeff = value;
+      else whiteboard.pressureCoeff = value;
+      const note = pop.querySelector('[data-wb-pressure-note]');
+      if (note) note.textContent = "压感系数：" + value.toFixed(2);
+    });
+  }
+  const speedToggle = pop.querySelector('[data-wb-speed-toggle]');
+  const speedCoeff = pop.querySelector('[data-wb-speed-coeff]');
+  if (speedToggle && speedCoeff) {
+    speedToggle.addEventListener('change', () => {
+      if (activeDocument()) documentView.annotationSpeedEnabled = speedToggle.checked;
+      else whiteboard.speedEnabled = speedToggle.checked;
+      speedCoeff.disabled = !speedToggle.checked;
+    });
+    speedCoeff.addEventListener('input', () => {
+      const value = Number(speedCoeff.value);
+      if (activeDocument()) documentView.annotationSpeedCoeff = value;
+      else whiteboard.speedCoeff = value;
+      const note = pop.querySelector('[data-wb-speed-note]');
+      if (note) note.textContent = "速度系数：" + value.toFixed(1);
+    });
+  }
   const eraserRange = pop.querySelector('[data-wb-eraser-range]');
   if (eraserRange) eraserRange.addEventListener('input', () => {
     if (activeDocument()) documentView.annotationEraserWidth = Number(eraserRange.value);
@@ -2190,6 +2943,7 @@ function bindWbPanelActions(pop, anchor) {
     else if (action === 'zoom-reset') { setDocumentZoom(1); openWbPanel('zoom', anchor); }
     else if (action === 'save-current') { closeWbPanel(); saveCurrentContent(); }
     else if (action === 'settings') openWbPanel('settings', anchor);
+    else if (action === 'config') openWbPanel('config', anchor);
     else if (action === 'save-math-keys') { saveMathKeys(pop, anchor); }
     else if (action === 'quit') desktop && desktop.quit();
     else if (action === 'check') desktop && desktop.checkUpdates();
@@ -2209,12 +2963,26 @@ function bindWbPanelActions(pop, anchor) {
     const action = button.dataset.wbGraph;
     if (action === 'add') { openGraphModal(); return; }
     if (action === 'handwrite') { openWriteModal(); return; }
+    if (action === 'new') { startGraphFrame(); return; }
+    if (action === 'edit-bounds') { startGraphBoundsEdit(); return; }
+    if (action === 'move-origin') { startGraphOriginMove(); return; }
     if (action === 'toggle-grid') g.enabled = !g.enabled;
     else if (action === 'toggle-dots') g.showDots = !g.showDots;
-    else if (action === 'toggle-follow') { g.followView = !g.followView; g.recenter(); }
     else if (action === 'zoom-in') g.scale = Math.min(400, g.scale * 1.25);
     else if (action === 'zoom-out') g.scale = Math.max(10, g.scale / 1.25);
-    else if (action === 'reset') { g.recenter(); g.scale = 80; }
+    else if (action === 'reset') { g.scale = 80; }
+    wbRender();
+    openWbPanel('graph', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-graph-select]').forEach((button) => button.addEventListener('click', () => {
+    const g = window.ClassNestGraph;
+    if (g) g.setActive(button.dataset.wbGraphSelect);
+    wbRender();
+    openWbPanel('graph', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-graph-del]').forEach((button) => button.addEventListener('click', () => {
+    const g = window.ClassNestGraph;
+    if (g) g.deleteGraph(button.dataset.wbGraphDel);
     wbRender();
     openWbPanel('graph', anchor);
   }));
@@ -2224,16 +2992,54 @@ function bindWbPanelActions(pop, anchor) {
     wbRender();
     openWbPanel('graph', anchor);
   }));
+  pop.querySelectorAll('[data-wb-graph-fn-edit]').forEach((button) => button.addEventListener('click', () => {
+    openGraphModalForEdit(button.dataset.wbGraphFnEdit);
+  }));
+  pop.querySelectorAll('[data-wb-graph-fn-color]').forEach((input) => input.addEventListener('input', () => {
+    const g = window.ClassNestGraph;
+    if (g) g.setFunctionColor(input.dataset.wbGraphFnColor, input.value);
+    wbRender();
+  }));
+  pop.querySelectorAll('[data-wb-graph-fn-width]').forEach((input) => input.addEventListener('input', () => {
+    const g = window.ClassNestGraph;
+    if (g) g.setFunctionWidth(input.dataset.wbGraphFnWidth, Number(input.value));
+    wbRender();
+  }));
   pop.querySelectorAll('[data-wb-graph-param]').forEach((input) => input.addEventListener('input', () => {
     const g = window.ClassNestGraph;
     if (!g) return;
-    g.setParam(input.dataset.wbGraphParam, Number(input.value));
+    const val = Number(input.value);
+    g.setParam(input.dataset.wbGraphParam, val);
     const row = input.closest('.wb-graph-param');
     if (row) {
-      const label = row.querySelector('span');
-      if (label) label.textContent = input.dataset.wbGraphParam + ' = ' + g.formatNumber(Number(input.value));
+      const span = row.querySelector('span');
+      if (span) span.textContent = input.dataset.wbGraphParam + ' = ' + g.formatNumber(val);
+      const valueInput = row.querySelector('[data-wb-graph-param-value]');
+      if (valueInput) valueInput.value = val;
     }
     wbRender();
+  }));
+  pop.querySelectorAll('[data-wb-graph-param-min],[data-wb-graph-param-max]').forEach((input) => input.addEventListener('change', () => {
+    const g = window.ClassNestGraph;
+    if (!g) return;
+    const name = input.dataset.wbGraphParamMin !== undefined ? input.dataset.wbGraphParamMin : input.dataset.wbGraphParamMax;
+    const b = g.paramBounds(name);
+    const min = input.dataset.wbGraphParamMin !== undefined ? Number(input.value) : b.min;
+    const max = input.dataset.wbGraphParamMax !== undefined ? Number(input.value) : b.max;
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) { openWbPanel('graph', anchor); return; }
+    g.setParamBounds(name, min, max);
+    wbRender();
+    openWbPanel('graph', anchor);
+  }));
+  pop.querySelectorAll('[data-wb-graph-param-value]').forEach((input) => input.addEventListener('change', () => {
+    const g = window.ClassNestGraph;
+    if (!g) return;
+    const name = input.dataset.wbGraphParamValue;
+    const val = Number(input.value);
+    if (!Number.isFinite(val)) return;
+    g.setParam(name, val);
+    wbRender();
+    openWbPanel('graph', anchor);
   }));
   pop.querySelectorAll('[data-wb-axis-color]').forEach((input) => input.addEventListener('input', () => {
     const g = window.ClassNestGraph;
@@ -2251,17 +3057,56 @@ function bindWbPanelActions(pop, anchor) {
     if (valEl) valEl.textContent = g.formatNumber(val) + 'px';
     wbRender();
   }));
+  pop.querySelectorAll('[data-wb-config-ui],[data-wb-config-brush],[data-wb-config-graph]').forEach((input) => {
+    const apply = () => {
+      let val;
+      if (input.type === "checkbox") val = input.checked;
+      else if (input.type === "range" || input.type === "number") val = Number(input.value);
+      else val = input.value;
+      if (input.dataset.wbConfigUi) appConfig.ui[input.dataset.wbConfigUi] = val;
+      else if (input.dataset.wbConfigBrush) appConfig.brush[input.dataset.wbConfigBrush] = val;
+      else if (input.dataset.wbConfigGraph) appConfig.graph[input.dataset.wbConfigGraph] = val;
+    };
+    input.addEventListener("input", apply);
+    input.addEventListener("change", apply);
+  });
+  pop.querySelectorAll('[data-wb-config-save]').forEach((button) => button.addEventListener('click', () => {
+    saveAppConfig();
+    applyAllConfig();
+    wbRender();
+    closeWbPanel();
+    exportConfigFile();
+  }));
+  pop.querySelectorAll('[data-wb-config-import]').forEach((button) => button.addEventListener('click', async () => {
+    await importConfigFile();
+  }));
 }
 
+let graphEditingFnId = null;
+
 function openGraphModal() {
+  graphEditingFnId = null;
   $("graphModal").hidden = false;
   $("graphFormulaInput").value = "";
   $("graphFormulaError").textContent = "";
   $("graphFormulaInput").focus();
 }
 
+function openGraphModalForEdit(fnId) {
+  const g = window.ClassNestGraph;
+  const active = g && g.active ? g.active() : null;
+  const fn = active ? active.functions.find((item) => item.id === fnId) : null;
+  if (!fn) return;
+  graphEditingFnId = fnId;
+  $("graphModal").hidden = false;
+  $("graphFormulaInput").value = fn.label;
+  $("graphFormulaError").textContent = "";
+  $("graphFormulaInput").focus();
+}
+
 function closeGraphModal() {
   $("graphModal").hidden = true;
+  graphEditingFnId = null;
 }
 
 function submitGraphFormula() {
@@ -2272,7 +3117,8 @@ function submitGraphFormula() {
   if (!g) return;
   if (!src) { errorEl.textContent = "请输入表达式"; return; }
   try {
-    g.addFunction(src);
+    if (graphEditingFnId) g.updateFunction(graphEditingFnId, src);
+    else g.addFunction(src);
   } catch (error) {
     errorEl.textContent = String((error && error.message) || error);
     return;
@@ -2281,7 +3127,184 @@ function submitGraphFormula() {
   wbRender();
 }
 
-/* ---------- 手写公式识别 ---------- */
+function startGraphFrame() {
+  closeWbPanel();
+  whiteboard.graphMode = "frame";
+  whiteboard.frameStart = null;
+  whiteboard.frameCurrent = null;
+  showGraphFrameHint("第一步：在画布上按住拖动，框出坐标系显示范围（矩形）。");
+}
+
+function cancelGraphFrame() {
+  whiteboard.graphMode = null;
+  whiteboard.frameStart = null;
+  whiteboard.frameCurrent = null;
+  closeWbPanel();
+  wbRender();
+}
+
+function showGraphFrameHint(text) {
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>新建坐标系</h3><p class="wb-note">' + text + '</p>' +
+    '<button class="wb-pop-main" data-wb-graph-cancel>取消</button>';
+  pop.hidden = false;
+  pop.style.top = "70px";
+  pop.style.bottom = "auto";
+  pop.style.left = "50%";
+  pop.style.transform = "translateX(-50%)";
+  pop.querySelector('[data-wb-graph-cancel]').addEventListener('click', cancelGraphFrame);
+}
+function startGraphBoundsEdit() {
+  const g = window.ClassNestGraph;
+  const graphObj = g && g.active();
+  if (!graphObj) { openWbPanel("graph", document.querySelector('[data-wb-panel="graph"]') || $("wbHome") || document.body); return; }
+  closeWbPanel();
+  whiteboard.graphMode = "bounds";
+  whiteboard.boundsEdit = null;
+  showGraphBoundsHint();
+  wbRender();
+}
+
+function finishGraphBoundsEdit() {
+  whiteboard.graphMode = null;
+  whiteboard.boundsEdit = null;
+  closeWbPanel();
+  wbRender();
+}
+
+function showGraphBoundsHint() {
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>调整坐标系边界</h3><p class="wb-note">拖动边框或角点调整显示范围，拖动内部可整体移动。点击「完成」结束。</p>' +
+    '<button class="wb-pop-main" data-wb-graph-bounds-done>完成</button>';
+  pop.hidden = false;
+  pop.style.top = "70px";
+  pop.style.bottom = "auto";
+  pop.style.left = "50%";
+  pop.style.transform = "translateX(-50%)";
+  pop.querySelector('[data-wb-graph-bounds-done]').addEventListener('click', finishGraphBoundsEdit);
+}
+
+function startGraphOriginMove() {
+  const g = window.ClassNestGraph;
+  const graphObj = g && g.active();
+  if (!graphObj) { openWbPanel("graph", document.querySelector('[data-wb-panel="graph"]') || $("wbHome") || document.body); return; }
+  closeWbPanel();
+  whiteboard.graphMode = "moveOrigin";
+  whiteboard.originMove = null;
+  showGraphOriginMoveHint();
+  wbRender();
+}
+
+function finishGraphOriginMove() {
+  whiteboard.graphMode = null;
+  whiteboard.originMove = null;
+  closeWbPanel();
+  wbRender();
+}
+
+function showGraphOriginMoveHint() {
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>移动原点</h3><p class="wb-note">在边框内按住拖动原点，原点不会超出边框范围。点击「完成」结束。</p>' +
+    '<button class="wb-pop-main" data-wb-graph-origin-done>完成</button>';
+  pop.hidden = false;
+  pop.style.top = "70px";
+  pop.style.bottom = "auto";
+  pop.style.left = "50%";
+  pop.style.transform = "translateX(-50%)";
+  pop.querySelector('[data-wb-graph-origin-done]').addEventListener('click', finishGraphOriginMove);
+}
+
+const GRAPH_BOUNDS_DIR = {
+  tl: { minX: 1, minY: 1 },
+  tr: { maxX: 1, minY: 1 },
+  bl: { minX: 1, maxY: 1 },
+  br: { maxX: 1, maxY: 1 },
+  left: { minX: 1 },
+  right: { maxX: 1 },
+  top: { minY: 1 },
+  bottom: { maxY: 1 }
+};
+
+function graphBoundsHit(g, point) {
+  const r = g.range;
+  const hit = 10 / whiteboard.view.scale;
+  const corners = [
+    { x: r.minX, y: r.minY, k: "tl" },
+    { x: r.maxX, y: r.minY, k: "tr" },
+    { x: r.minX, y: r.maxY, k: "bl" },
+    { x: r.maxX, y: r.maxY, k: "br" }
+  ];
+  for (const c of corners) {
+    if (Math.abs(point.x - c.x) <= hit && Math.abs(point.y - c.y) <= hit) return c.k;
+  }
+  if (Math.abs(point.x - r.minX) <= hit && point.y >= r.minY && point.y <= r.maxY) return "left";
+  if (Math.abs(point.x - r.maxX) <= hit && point.y >= r.minY && point.y <= r.maxY) return "right";
+  if (Math.abs(point.y - r.minY) <= hit && point.x >= r.minX && point.x <= r.maxX) return "top";
+  if (Math.abs(point.y - r.maxY) <= hit && point.x >= r.minX && point.x <= r.maxX) return "bottom";
+  if (point.x >= r.minX && point.x <= r.maxX && point.y >= r.minY && point.y <= r.maxY) return "move";
+  return null;
+}
+
+function drawGraphBoundsFrame(ctx, g, hover) {
+  const r = g.range;
+  const s = whiteboard.view.scale;
+  const hs = 8 / s;
+  const accent = appConfig.ui.accent;
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = hexToRgba(accent, 0.95);
+  ctx.lineWidth = 1.5 / s;
+  ctx.strokeRect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+  ctx.setLineDash([]);
+  const handles = [
+    { x: r.minX, y: r.minY, k: "tl" },
+    { x: r.maxX, y: r.minY, k: "tr" },
+    { x: r.minX, y: r.maxY, k: "bl" },
+    { x: r.maxX, y: r.maxY, k: "br" },
+    { x: (r.minX + r.maxX) / 2, y: r.minY, k: "top" },
+    { x: (r.minX + r.maxX) / 2, y: r.maxY, k: "bottom" },
+    { x: r.minX, y: (r.minY + r.maxY) / 2, k: "left" },
+    { x: r.maxX, y: (r.minY + r.maxY) / 2, k: "right" }
+  ];
+  for (const h of handles) {
+    ctx.fillStyle = h.k === hover ? hexToRgba(accent, 0.35) : "#ffffff";
+    ctx.strokeStyle = hexToRgba(accent, 0.95);
+    ctx.lineWidth = 1.5 / s;
+    ctx.fillRect(h.x - hs, h.y - hs, hs * 2, hs * 2);
+    ctx.strokeRect(h.x - hs, h.y - hs, hs * 2, hs * 2);
+  }
+  ctx.restore();
+}
+
+function drawGraphOriginMove(ctx, g) {
+  const r = g.range;
+  const s = whiteboard.view.scale;
+  const accent = appConfig.ui.accent;
+  ctx.save();
+  ctx.setLineDash([6, 4]);
+  ctx.strokeStyle = hexToRgba(accent, 0.95);
+  ctx.lineWidth = 1.5 / s;
+  ctx.strokeRect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+  ctx.setLineDash([]);
+  const oy = g.originY;
+  ctx.strokeStyle = accent;
+  ctx.fillStyle = "#ffffff";
+  ctx.lineWidth = 2 / s;
+  ctx.beginPath();
+  ctx.arc(g.originX, oy, 10 / s, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(g.originX - 17 / s, oy);
+  ctx.lineTo(g.originX + 17 / s, oy);
+  ctx.moveTo(g.originX, oy - 17 / s);
+  ctx.lineTo(g.originX, oy + 17 / s);
+  ctx.stroke();
+  ctx.restore();
+}
 
 let writeStrokes = [];
 let writeCurrent = null;
@@ -2414,24 +3437,74 @@ async function saveMathKeys(pop, anchor) {
   openWbPanel('settings', anchor);
 }
 
+function settingsPanelHtml() {
+  const c = appConfig;
+  let html = '<h3>设置</h3>';
+  html += '<button class="wb-pop-main" data-wb-color-menu>调色</button>';
+  html += '<p class="wb-note">笔刷</p>';
+  html += '<div class="wb-graph-params">' +
+    '<label class="wb-config-row"><span>粗细 <b>' + c.brush.width + 'px</b></span><input class="wb-slider" type="range" min="1" max="30" value="' + c.brush.width + '" data-wb-config-brush="width"></label>' +
+    '<label class="wb-check"><input type="checkbox" data-wb-config-brush="pressureEnabled"' + (c.brush.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
+    '<label class="wb-config-row"><span>压感系数</span><input class="wb-slider" type="range" min="0" max="2" step="0.05" value="' + c.brush.pressureCoeff + '" data-wb-config-brush="pressureCoeff"></label>' +
+    '<label class="wb-check"><input type="checkbox" data-wb-config-brush="speedEnabled"' + (c.brush.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
+    '<label class="wb-config-row"><span>速度系数</span><input class="wb-slider" type="range" min="0" max="5" step="0.1" value="' + c.brush.speedCoeff + '" data-wb-config-brush="speedCoeff"></label>' +
+    '<label class="wb-config-row"><span>防抖（平滑）</span><input class="wb-slider" type="range" min="0" max="0.9" step="0.05" value="' + c.brush.smoothing + '" data-wb-config-brush="smoothing"></label>' +
+    '</div>';
+  html += '<p class="wb-note">函数</p>';
+  html += '<div class="wb-graph-params">' +
+    '<label class="wb-check"><input type="checkbox" data-wb-config-graph="showDots"' + (c.graph.showDots ? ' checked' : '') + '> 单位打点</label>' +
+    '<label class="wb-config-row"><span>轴粗细 <b>' + c.graph.axisWidth + 'px</b></span><input class="wb-slider" type="range" min="1" max="8" step="0.5" value="' + c.graph.axisWidth + '" data-wb-config-graph="axisWidth"></label>' +
+    '</div>';
+  html += '<label class="wb-check"><input type="checkbox" data-wb-config-ui="showLabels"' + (c.ui.showLabels ? ' checked' : '') + '> 工具栏显示文字</label>';
+  html += '<label class="wb-check"><input type="checkbox" data-wb-config-ui="showFeatureNotes"' + (c.ui.showFeatureNotes ? ' checked' : '') + '> 显示功能说明</label>';
+  html += '<label class="wb-check"><input type="checkbox" data-wb-config-ui="showUsageNotes"' + (c.ui.showUsageNotes ? ' checked' : '') + '> 显示用法说明</label>';
+  html += '<p class="wb-note">手写识别（MyScript）</p>';
+  html += '<input class="wb-text-input" id="myscriptAppKey" type="password" placeholder="applicationKey" autocomplete="off" value="' + escapeDocHtml(mathConfig.appKey) + '">';
+  html += '<input class="wb-text-input" id="myscriptHmacKey" type="password" placeholder="hmacKey" autocomplete="off" value="' + escapeDocHtml(mathConfig.hmacKey) + '">';
+  html += '<button class="wb-pop-main" data-wb-action="save-math-keys">保存识别密钥</button>';
+  html += '<p class="wb-note">配置</p>';
+  html += '<div class="wb-popover-row"><button data-wb-config-save>保存</button><button data-wb-config-import>打开配置</button></div>';
+  return html;
+}
+
+function colorPanelHtml() {
+  const c = appConfig;
+  const uiColors = [["canvasBg", "白板背景"], ["homeBg", "小窝背景"], ["homeIconBg", "小窝图标"], ["toolbarBg", "工具栏背景"], ["accent", "强调色"], ["icon", "正图标"], ["iconInv", "反图标"], ["title", "标题"], ["text", "文字"], ["border", "边框"]];
+  let rows = uiColors.map(([key, label]) =>
+    '<label class="wb-config-row"><span>' + label + '</span><input type="color" value="' + c.ui[key] + '" data-wb-color-ui="' + key + '"></label>'
+  ).join("");
+  rows += '<label class="wb-config-row"><span>画笔颜色</span><input type="color" value="' + c.brush.color + '" data-wb-color-brush="color"></label>';
+  rows += '<label class="wb-config-row"><span>坐标轴颜色</span><input type="color" value="' + c.graph.axisColor + '" data-wb-color-graph="axisColor"></label>';
+  return '<h3>调色</h3><div class="wb-graph-params">' + rows + '</div><div class="wb-popover-row"><button data-wb-color-back>返回</button></div>';
+}
+
 function openWbPanel(key, anchor) {
   const pop = $("wbPopover");
   if (!pop || !anchor) return;
   let html = "";
-  if (key === "more") {
-    html = '<h3>更多</h3><button class="wb-pop-main" data-wb-action="save-current">保存当前内容</button><button class="wb-pop-main" data-wb-action="settings">设置</button><div class="wb-popover-row"><button class="wb-pop-main" data-wb-action="quit">退出</button><button class="wb-pop-main" data-wb-action="check">检查更新</button></div>';
-  } else if (key === "settings") {
-    html = '<h3>设置</h3><p class="wb-note">白板背景</p><div class="wb-bg-row">' + Object.entries(WB_BACKGROUNDS).map(([key, bg]) => '<button class="wb-bg-choice' + (whiteboardBackgroundKey === key ? ' on' : '') + '" data-wb-bg="' + key + '"><span class="wb-bg-dot" style="background:' + bg.color + '"></span>' + bg.label + '</button>').join('') + '</div>';
-    html += '<p class="wb-note">手写识别（MyScript）</p>';
-    html += '<input class="wb-text-input" id="myscriptAppKey" type="password" placeholder="applicationKey" autocomplete="off" value="' + escapeDocHtml(mathConfig.appKey) + '">';
-    html += '<input class="wb-text-input" id="myscriptHmacKey" type="password" placeholder="hmacKey" autocomplete="off" value="' + escapeDocHtml(mathConfig.hmacKey) + '">';
-    html += '<button class="wb-pop-main" data-wb-action="save-math-keys">保存识别密钥</button>';
-    html += '<p class="wb-note">密钥保存到本地配置，用于手写公式识别。</p>';
-  } else if (key === "fixed") {
-    html = '<h3>固定</h3><button class="wb-pop-main" data-wb-action="fixed">' + (whiteboard.fixed ? "解除画布固定" : "固定当前画布") + '</button><p class="wb-note">固定后右键拖动和滚轮不会移动画布，仍可正常书写。</p><button class="wb-pop-main" data-wb-action="reset-view">复位视图</button>';
+  if (key === "settings") {
+    html = settingsPanelHtml();
+  } else if (key === "color") {
+    html = colorPanelHtml();
+  } else if (key === "arrow") {
+    wbSetTool('arrow');
+    closeWbPanel();
+    return;
   } else if (key === "pen") {
     const penWidth = activeDocument() ? documentView.annotationWidth : whiteboard.width;
-    html = '<h3>画笔</h3>' + wbColorRow() + '<input class="wb-slider" data-wb-width-range type="range" min="1" max="30" value="' + penWidth + '"><p class="wb-note">当前粗细：' + penWidth + ' px</p>';
+    const smoothing = activeDocument() ? documentView.annotationSmoothing : whiteboard.smoothing;
+    const opt = strokeWidthOptions();
+    html = '<h3>画笔</h3>' + wbColorRow() +
+      '<input class="wb-slider" data-wb-width-range type="range" min="1" max="30" value="' + penWidth + '">' +
+      '<p class="wb-note">当前粗细：' + penWidth + ' px</p>' +
+      '<input class="wb-slider" data-wb-smoothing-range type="range" min="0" max="0.9" step="0.05" value="' + smoothing + '">' +
+      '<p class="wb-note" data-wb-smoothing-note>防抖（平滑）：' + Math.round(smoothing * 100) + '%</p>' +
+      '<label class="wb-check"><input type="checkbox" data-wb-pressure-toggle' + (opt.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
+      '<input class="wb-slider" data-wb-pressure-coeff type="range" min="0" max="2" step="0.05" value="' + opt.pressureCoeff + '"' + (opt.pressureEnabled ? '' : ' disabled') + '>' +
+      '<p class="wb-note" data-wb-pressure-note>压感系数：' + opt.pressureCoeff.toFixed(2) + '</p>' +
+      '<label class="wb-check"><input type="checkbox" data-wb-speed-toggle' + (opt.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
+      '<input class="wb-slider" data-wb-speed-coeff type="range" min="0" max="5" step="0.1" value="' + opt.speedCoeff + '"' + (opt.speedEnabled ? '' : ' disabled') + '>' +
+      '<p class="wb-note" data-wb-speed-note>速度系数：' + opt.speedCoeff.toFixed(1) + '</p>';
     wbSetTool('pen');
   } else if (key === "eraser") {
     const eraserWidth = activeDocument() ? documentView.annotationEraserWidth : whiteboard.eraserWidth;
@@ -2443,12 +3516,12 @@ function openWbPanel(key, anchor) {
   } else if (key === "tools") {
     html = '<h3>工具</h3><div class="wb-popover-row"><button data-wb-action="undo">撤销</button><button data-wb-action="redo">重做</button><button data-wb-action="export">导出 PNG</button></div><button class="wb-pop-main wb-pop-danger" data-wb-action="clear">清空白板</button><p class="wb-note">右键或中键拖动平移画布，滚轮缩放；固定模式下视图锁定。</p>';
   } else if (key === "open") {
-    html = '<h3>打开文件</h3><button class="wb-pop-main" data-wb-action="choose-file">选择 PDF / Word / PPT / 图片</button><p class="wb-note">支持 .pdf、.docx、.pptx 和常见图片。旧版 .doc/.ppt 请先另存为新格式。</p>';
+    html = '<h3>打开文件</h3><button class="wb-pop-main" data-wb-action="choose-file">选择 PDF / Word / PPT / 图片</button>';
   } else if (key === "zoom") {
     const current = activeDocument() ? documentView.zoom : whiteboard.view.scale;
-    html = '<h3>缩放</h3><div class="wb-zoom-line"><button data-wb-action="zoom-out">−</button><span class="wb-zoom-value">' + Math.round(current * 100) + '%</span><button data-wb-action="zoom-in">＋</button></div><button class="wb-pop-main" data-wb-action="zoom-reset">恢复 100%</button><p class="wb-pop-note">PDF/Word 100% 横向铺满，PPT 100% 竖向铺满。</p>';
+    html = '<h3>缩放</h3><div class="wb-zoom-line"><button data-wb-action="zoom-out">−</button><span class="wb-zoom-value">' + Math.round(current * 100) + '%</span><button data-wb-action="zoom-in">＋</button></div><button class="wb-pop-main" data-wb-action="zoom-reset">恢复 100%</button><p class="wb-pop-note feature-note">PDF/Word 100% 横向铺满，PPT 100% 竖向铺满。</p>';
   } else if (key === "toc") {
-    html = '<h3>目录</h3>' + docListHtml();
+    html = '<h3>' + (documentView.activeId ? "目录 · 页码" : "目录") + '</h3>' + docPagesHtml();
   } else if (key === "list") {
     html = '<h3>' + (documentView.activeId ? "页面列表" : "已打开文件") + '</h3>' + (documentView.activeId ? docPagesHtml() : docListHtml());
   } else if (key === "page") {
@@ -2470,6 +3543,75 @@ function openWbPanel(key, anchor) {
 function wbPointerDown(event) {
   const canvas = whiteboard.canvas;
   if (!canvas) return;
+  if (whiteboard.graphMode === "frame" || whiteboard.graphMode === "framing") {
+    if (event.button !== 0) return;
+    const point = wbPoint(event);
+    whiteboard.frameStart = point;
+    whiteboard.frameCurrent = point;
+    whiteboard.graphMode = "framing";
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+    event.preventDefault();
+    wbRender();
+    return;
+  }
+  if (whiteboard.graphMode === "origin") {
+    if (event.button !== 0) return;
+    const point = wbPoint(event);
+    const g = window.ClassNestGraph;
+    if (g && whiteboard.frameStart && whiteboard.frameCurrent) {
+      const minX = Math.min(whiteboard.frameStart.x, whiteboard.frameCurrent.x);
+      const maxX = Math.max(whiteboard.frameStart.x, whiteboard.frameCurrent.x);
+      const minY = Math.min(whiteboard.frameStart.y, whiteboard.frameCurrent.y);
+      const maxY = Math.max(whiteboard.frameStart.y, whiteboard.frameCurrent.y);
+      const ox = Math.min(maxX, Math.max(minX, point.x));
+      const oy = Math.min(maxY, Math.max(minY, point.y));
+      g.createGraph(ox, oy, { minX, maxX, minY, maxY });
+    }
+    whiteboard.graphMode = null;
+    whiteboard.frameStart = null;
+    whiteboard.frameCurrent = null;
+    wbRender();
+    const anchor = document.querySelector('[data-wb-panel="graph"]') || $("wbHome") || document.body;
+    openWbPanel("graph", anchor);
+    return;
+  }
+  if (whiteboard.graphMode === "bounds") {
+    if (event.button !== 0) return;
+    const point = wbPoint(event);
+    const g = window.ClassNestGraph;
+    const graphObj = g && g.active();
+    if (!graphObj) { finishGraphBoundsEdit(); return; }
+    const handle = graphBoundsHit(graphObj, point);
+    if (!handle) { finishGraphBoundsEdit(); return; }
+    whiteboard.boundsEdit = {
+      graphId: graphObj.id,
+      handle,
+      startX: point.x,
+      startY: point.y,
+      range0: { minX: graphObj.range.minX, minY: graphObj.range.minY, maxX: graphObj.range.maxX, maxY: graphObj.range.maxY }
+    };
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+    event.preventDefault();
+    wbRender();
+    return;
+  }
+  if (whiteboard.graphMode === "moveOrigin") {
+    if (event.button !== 0) return;
+    const point = wbPoint(event);
+    const g = window.ClassNestGraph;
+    const graphObj = g && g.active();
+    if (!graphObj) { finishGraphOriginMove(); return; }
+    whiteboard.originMove = {
+      graphId: graphObj.id,
+      startX: point.x,
+      startY: point.y,
+      origin0: { x: graphObj.originX, y: graphObj.originY }
+    };
+    try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+    event.preventDefault();
+    wbRender();
+    return;
+  }
   if (event.pointerType === "touch") {
     whiteboard.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (whiteboard.pointers.size >= 2) {
@@ -2495,11 +3637,13 @@ function wbPointerDown(event) {
     return;
   }
   if (event.button !== 0) return;
+  if (whiteboard.tool === "arrow") return;
   closeWbPanel();
   const point = wbPoint(event);
   if (whiteboard.tool === "shape") {
     whiteboard.drawing = { type: "shape", shape: whiteboard.shape, color: whiteboard.color, width: whiteboard.width, x1: point.x, y1: point.y, x2: point.x, y2: point.y };
   } else {
+    if (whiteboard.tool === "pen") point.w = strokeWidth(whiteboard.width, event.pressure, 0, strokeWidthOptions());
     whiteboard.drawing = { type: whiteboard.tool === "eraser" ? "eraser" : "pen", color: whiteboard.color, width: whiteboard.tool === "eraser" ? whiteboard.eraserWidth : whiteboard.width, points: [point] };
   }
   whiteboard.redo = [];
@@ -2508,6 +3652,52 @@ function wbPointerDown(event) {
 }
 
 function wbPointerMove(event) {
+  if (whiteboard.graphMode === "framing") {
+    whiteboard.frameCurrent = wbPoint(event);
+    wbRender();
+    return;
+  }
+  if (whiteboard.graphMode === "bounds") {
+    const point = wbPoint(event);
+    if (whiteboard.boundsEdit) {
+      const edit = whiteboard.boundsEdit;
+      const g = window.ClassNestGraph;
+      const graphObj = g && g.getGraph(edit.graphId);
+      if (!graphObj) { wbRender(); return; }
+      const dx = point.x - edit.startX;
+      const dy = point.y - edit.startY;
+      const r0 = edit.range0;
+      if (edit.handle === "move") {
+        g.moveGraph(edit.graphId, dx, dy);
+      } else {
+        const dir = GRAPH_BOUNDS_DIR[edit.handle];
+        const range = { minX: r0.minX, minY: r0.minY, maxX: r0.maxX, maxY: r0.maxY };
+        if (dir.minX) range.minX = r0.minX + dx;
+        if (dir.maxX) range.maxX = r0.maxX + dx;
+        if (dir.minY) range.minY = r0.minY + dy;
+        if (dir.maxY) range.maxY = r0.maxY + dy;
+        g.setRange(edit.graphId, range);
+      }
+      wbRender();
+      return;
+    }
+    const g2 = window.ClassNestGraph;
+    const graphObj2 = g2 && g2.active();
+    whiteboard.boundsHover = graphObj2 ? graphBoundsHit(graphObj2, point) : null;
+    wbRender();
+    return;
+  }
+  if (whiteboard.graphMode === "moveOrigin") {
+    const point = wbPoint(event);
+    if (whiteboard.originMove) {
+      const m = whiteboard.originMove;
+      const g3 = window.ClassNestGraph;
+      const graphObj3 = g3 && g3.getGraph(m.graphId);
+      if (graphObj3) g3.setOrigin(m.graphId, m.origin0.x + point.x - m.startX, m.origin0.y + point.y - m.startY);
+    }
+    wbRender();
+    return;
+  }
   if (event.pointerType === "touch" && whiteboard.pointers.has(event.pointerId)) {
     whiteboard.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (whiteboard.gesture && whiteboard.pointers.size >= 2) {
@@ -2539,6 +3729,12 @@ function wbPointerMove(event) {
   if (whiteboard.drawing.type === "shape") {
     whiteboard.drawing.x2 = point.x;
     whiteboard.drawing.y2 = point.y;
+  } else if (whiteboard.drawing.type === "pen") {
+    const prev = whiteboard.drawing.points[whiteboard.drawing.points.length - 1];
+    const dt = point.t - prev.t;
+    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
+    point.w = strokeWidth(whiteboard.width, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    whiteboard.drawing.points.push(smoothPenPoint(prev, point, whiteboard.smoothing));
   } else {
     whiteboard.drawing.points.push(point);
   }
@@ -2546,6 +3742,33 @@ function wbPointerMove(event) {
 }
 
 function wbPointerUp(event) {
+  if (whiteboard.graphMode === "framing") {
+    const start = whiteboard.frameStart;
+    const cur = whiteboard.frameCurrent || wbPoint(event);
+    whiteboard.frameCurrent = cur;
+    const w = Math.abs(cur.x - start.x);
+    const h = Math.abs(cur.y - start.y);
+    if (w < 10 || h < 10) {
+      whiteboard.graphMode = "frame";
+      whiteboard.frameStart = null;
+      whiteboard.frameCurrent = null;
+      showGraphFrameHint("框选太小了，请重新框选一个更大的范围。");
+      wbRender();
+      return;
+    }
+    whiteboard.graphMode = "origin";
+    showGraphFrameHint("第二步：单击画布上的某一点作为坐标原点。");
+    wbRender();
+    return;
+  }
+  if (whiteboard.graphMode === "bounds") {
+    whiteboard.boundsEdit = null;
+    return;
+  }
+  if (whiteboard.graphMode === "moveOrigin") {
+    whiteboard.originMove = null;
+    return;
+  }
   if (event.pointerType === "touch") {
     whiteboard.pointers.delete(event.pointerId);
     if (whiteboard.pointers.size < 2) whiteboard.gesture = null;
@@ -2654,6 +3877,73 @@ function docPointerUp(event) {
   event.preventDefault();
 }
 
+function renderWbDock() {
+  const dock = $("wbDock");
+  if (!dock) return;
+  const ic = window.wbIcon || function () { return ""; };
+  const btn = (id, iconName, label, extra) =>
+    '<button' + (id ? ' id="' + id + '"' : '') + ' class="wb-btn' + (extra ? ' ' + extra : '') + '" type="button"><span class="wb-ico">' + ic(iconName) + '</span><span class="wb-lbl">' + label + '</span></button>';
+  const tool = (panel, iconName, label) =>
+    '<button class="wb-btn wb-tool" data-wb-panel="' + panel + '" type="button"><span class="wb-ico">' + ic(iconName) + '</span><span class="wb-lbl">' + label + '</span></button>';
+  dock.innerHTML =
+    '<div class="wb-group">' +
+      '<button id="wbSettings" class="wb-btn" data-wb-panel="settings" type="button"><span class="wb-ico">' + ic('settings') + '</span><span class="wb-lbl">设置</span></button>' +
+      btn('wbMinimize', 'minimize', '最小化') +
+      btn('wbClose', 'mode_off_on', '关闭') +
+      btn('wbHome', 'home', '小窝', 'wb-home') +
+    '</div>' +
+    '<span class="wb-sep"></span>' +
+    '<div class="wb-group">' +
+      btn('wbUndo', 'undo', '撤销') +
+      btn('wbRedo', 'redo', '重做') +
+      btn('wbClearBtn', 'refresh', '清屏') +
+    '</div>' +
+    '<span class="wb-sep"></span>' +
+    '<div class="wb-group">' +
+      tool('arrow', 'arrow_selector_tool', '箭头') +
+      tool('pen', 'ink_pen', '画笔') +
+      tool('eraser', 'ink_eraser', '擦除') +
+      '<button id="wbFixed" class="wb-btn wb-tool" type="button"><span class="wb-ico" id="wbFixedIco">' + ic('keep') + '</span><span class="wb-lbl" id="wbFixedLbl">固定</span></button>' +
+      tool('graph', 'function', '函数') +
+    '</div>' +
+    '<span class="wb-sep"></span>' +
+    '<div class="wb-group">' +
+      '<button id="wbZoom" class="wb-btn" type="button"><span class="wb-ico">' + ic('exposure') + '</span><span class="wb-lbl">缩放</span></button>' +
+      '<input id="wbZoomSlider" class="wb-zoom-slider" type="range" min="35" max="400" step="1" value="100" aria-label="缩放">' +
+      btn('wbSaveAs', 'save_as', '另存为') +
+      btn('wbOpenFile', 'open_in_new', '打开') +
+      btn('wbPrev', 'arrow_back', '上一页') +
+      btn('wbToc', 'menu', '目录') +
+      btn('wbNext', 'arrow_forward', '下一页') +
+    '</div>';
+  applyDockLabels();
+  updateFixedButton();
+  updateZoomSlider();
+  wbSetTool(whiteboard.tool);
+}
+
+function updateFixedButton() {
+  const ico = $("wbFixedIco");
+  const lbl = $("wbFixedLbl");
+  const ic = window.wbIcon || function () { return ""; };
+  if (ico) ico.innerHTML = ic(whiteboard.fixed ? "keep" : "keep_off");
+  if (lbl) lbl.textContent = whiteboard.fixed ? "固定" : "移动";
+}
+
+function updateZoomSlider() {
+  const slider = $("wbZoomSlider");
+  if (!slider) return;
+  const current = activeDocument() ? documentView.zoom : whiteboard.view.scale;
+  if (document.activeElement !== slider) slider.value = String(Math.round(current * 100));
+}
+
+function setZoomFromSlider(value) {
+  const next = Math.max(0.35, Math.min(4, Number(value) / 100));
+  if (activeDocument()) setDocumentZoom(next);
+  else { whiteboard.view.scale = next; wbRender(); }
+  updateZoomSlider();
+}
+
 function initWhiteboard() {
   whiteboard.canvas = $("whiteboardCanvas");
   if (!whiteboard.canvas) return;
@@ -2683,14 +3973,23 @@ function initWhiteboard() {
     whiteboard.view.x = mx - beforeX * nextScale;
     whiteboard.view.y = my - beforeY * nextScale;
     wbRender();
+    updateZoomSlider();
   }, { passive: false });
-  document.querySelectorAll(".wb-center .wb-btn").forEach((button) => {
-    button.classList.toggle("on", button.dataset.wbPanel === "pen");
+  renderWbDock();
+  document.querySelectorAll(".wb-tool[data-wb-panel]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const panel = button.dataset.wbPanel;
+      if (panel === "graph" || whiteboard.tool === panel) {
+        openWbPanel(panel, button);
+      } else {
+        wbSetTool(panel);
+        closeWbPanel();
+      }
+    });
   });
-  document.querySelectorAll("[data-wb-panel]").forEach((button) => {
+  document.querySelectorAll("[data-wb-panel]:not(.wb-tool)").forEach((button) => {
     button.addEventListener("click", () => openWbPanel(button.dataset.wbPanel, button));
   });
-  $("wbMore").addEventListener("click", () => openWbPanel("more", $("wbMore")));
   $("wbHome").addEventListener("click", () => {
     if (state.jwt) {
       showDisplay();
@@ -2701,16 +4000,22 @@ function initWhiteboard() {
     }
   });
   $("wbMinimize").addEventListener("click", () => desktop && desktop.minimizeToTray());
-  $("wbSave").addEventListener("click", () => saveCurrentContent());
+  $("wbClose").addEventListener("click", () => desktop && desktop.quit());
+  $("wbUndo").addEventListener("click", () => { wbUndo(); });
+  $("wbRedo").addEventListener("click", () => { wbRedo(); });
+  $("wbClearBtn").addEventListener("click", () => { wbClear(); });
+  $("wbFixed").addEventListener("click", () => { whiteboard.fixed = !whiteboard.fixed; updateFixedButton(); closeWbPanel(); });
+  $("wbZoom").addEventListener("click", () => { const s = $("wbZoomSlider"); if (s) s.focus(); });
+  const zoomSlider = $("wbZoomSlider");
+  if (zoomSlider) zoomSlider.addEventListener("input", () => setZoomFromSlider(zoomSlider.value));
+  $("wbSaveAs").addEventListener("click", () => saveAsCurrentContent());
   $("wbOpenFile").addEventListener("click", () => openWbPanel("open", $("wbOpenFile")));
   $("wbFileInput").addEventListener("change", async (event) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = "";
     if (file) await openDocumentFile(file);
   });
-  for (const [id, key] of [["wbList", "list"], ["wbToc", "toc"]]) {
-    $(id).addEventListener("click", () => openWbPanel(key, $(id)));
-  }
+  $("wbToc").addEventListener("click", () => openWbPanel("toc", $("wbToc")));
   $("wbPrev").addEventListener("click", () => {
     if (activeDocument()) docGoPage(-1);
     else openWbPanel("page", $("wbPrev"));
@@ -2754,16 +4059,243 @@ function initWhiteboard() {
 
 window.addEventListener("resize", scheduleHomeworkFit);
 
+function saveOverlayInk() {
+  const ops = whiteboard.ops.filter((op) => op && (op.type === "pen" || op.type === "eraser"));
+  try {
+    if (ops.length) localStorage.setItem(OVERLAY_INK_KEY, JSON.stringify(ops));
+    else localStorage.removeItem(OVERLAY_INK_KEY);
+  } catch (_) { /* ignore */ }
+}
+
+function loadSavedOverlayInk() {
+  try {
+    const raw = localStorage.getItem(OVERLAY_INK_KEY);
+    if (!raw) return null;
+    const ops = JSON.parse(raw);
+    return Array.isArray(ops) ? ops : null;
+  } catch (_) { return null; }
+}
+
+function checkOverlayInk() {
+  const saved = loadSavedOverlayInk();
+  if (!saved || !saved.length) return;
+  const pop = $("wbPopover");
+  if (!pop) return;
+  pop.innerHTML = '<h3>透明书写</h3><p class="wb-note">加载上一次的笔迹吗？</p>' +
+    '<div class="wb-popover-row"><button class="wb-pop-main" data-wb-overlay-ink="load">加载</button>' +
+    '<button class="wb-pop-main" data-wb-overlay-ink="discard">不加载</button></div>';
+  pop.hidden = false;
+  const anchor = $("overlayWheelIcon") || document.body;
+  wbPanelPosition(anchor);
+  pop.querySelectorAll('[data-wb-overlay-ink]').forEach((button) => button.addEventListener('click', () => {
+    const choice = button.dataset.wbOverlayInk;
+    closeWbPanel();
+    if (choice === "load") {
+      whiteboard.ops = saved;
+      whiteboard.redo = [];
+      wbRender();
+    } else {
+      try { localStorage.removeItem(OVERLAY_INK_KEY); } catch (_) { /* ignore */ }
+    }
+  }));
+}
+
+function detectOverlayMode() {
+  if (/[?&]overlay=1/.test(location.search)) return true;
+  try {
+    if (window.__TAURI__ && window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow) {
+      return window.__TAURI__.window.getCurrentWindow().label === "overlay";
+    }
+  } catch (_) { /* ignore */ }
+  return false;
+}
+
+function setupOverlayMode() {
+  document.body.style.background = "transparent";
+  document.documentElement.style.background = "transparent";
+  const wbScreen = $("whiteboard");
+  if (wbScreen) wbScreen.style.background = "transparent";
+  const canvas = $("whiteboardCanvas");
+  if (canvas) {
+    canvas.style.backgroundColor = "transparent";
+    canvas.style.backgroundImage = "none";
+    canvas.style.backgroundSize = "auto";
+  }
+  ["wbHint"].forEach((id) => {
+    const el = $(id);
+    if (el) el.style.display = "none";
+  });
+  const bottom = document.querySelector(".wb-bottom");
+  if (bottom) bottom.style.display = "none";
+  injectOverlayWheel();
+  wbSetTool("pen");
+  if (desktop && desktop.onOpenOverlay) {
+    desktop.onOpenOverlay(() => {
+      showWhiteboard();
+      resizeWhiteboard();
+      checkOverlayInk();
+    });
+  }
+}
+
+function injectOverlayWheel() {
+  if ($("overlayWheelIcon")) return;
+  const ic = window.wbIcon || function () { return ""; };
+  const style = document.createElement("style");
+  style.textContent = [
+    "#overlayWheelIcon{position:fixed;right:20px;bottom:20px;width:60px;height:60px;border-radius:50%;border:0;background:var(--wb-bar-bg);color:var(--wb-home-bg);box-shadow:0 10px 28px var(--wb-home-shadow);cursor:pointer;z-index:9999;display:flex;align-items:center;justify-content:center;transition:transform .15s ease}",
+    "#overlayWheelIcon svg{width:26px;height:26px}",
+    "#overlayWheelIcon:hover{transform:scale(1.06)}",
+    "#overlayWheelIcon.pinned{box-shadow:0 0 0 3px var(--wb-accent-ring),0 10px 28px rgba(0,0,0,.28)}",
+    "#overlayWheelRing{position:fixed;right:16px;bottom:16px;width:68px;height:68px;z-index:10000;pointer-events:none;opacity:0;transition:opacity .12s ease}",
+    "#overlayWheelRing.active{opacity:1}",
+    "#overlayWheelRing circle{stroke:var(--wb-accent)}",
+    "#overlayWheel{position:fixed;right:20px;bottom:92px;width:150px;z-index:9999;display:flex;flex-direction:column;gap:8px}",
+    "#overlayWheel[hidden]{display:none}",
+    "#overlayWheel button{width:100%;padding:11px 8px;border:0;border-radius:12px;background:var(--wb-bar-bg);color:var(--wb-icon);font-size:14px;font-weight:800;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.18);transition:background .15s ease;display:flex;align-items:center;justify-content:center;gap:8px}",
+    "#overlayWheel button svg{width:18px;height:18px;flex:none}",
+    "#overlayWheel button:hover{background:var(--wb-accent-soft)}",
+    "body.wb-no-labels #overlayWheel button span{display:none}",
+    "body.wb-no-labels #overlayWheel{width:56px;align-items:center}",
+    "body.wb-no-labels #overlayWheel button{width:48px;height:48px;padding:0;border-radius:50%}"
+  ].join("\n");
+  document.head.appendChild(style);
+
+  const icon = document.createElement("button");
+  icon.id = "overlayWheelIcon";
+  icon.type = "button";
+  icon.innerHTML = ic("home");
+  icon.title = "菜单";
+
+  const ring = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  ring.id = "overlayWheelRing";
+  ring.setAttribute("width", "68");
+  ring.setAttribute("height", "68");
+  ring.setAttribute("viewBox", "0 0 68 68");
+  const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+  circle.setAttribute("cx", "34");
+  circle.setAttribute("cy", "34");
+  circle.setAttribute("r", "30");
+  circle.setAttribute("fill", "none");
+  circle.setAttribute("stroke-width", "5");
+  circle.setAttribute("stroke-linecap", "round");
+  circle.setAttribute("transform", "rotate(-90 34 34)");
+  ring.appendChild(circle);
+  const CIRC = 2 * Math.PI * 30;
+
+  const wheel = document.createElement("div");
+  wheel.id = "overlayWheel";
+  wheel.hidden = true;
+
+  let pinned = false;
+  let pressTimer = null;
+  let pressStart = 0;
+  let longFired = false;
+  let progressRAF = 0;
+  const LONG_PRESS_MS = 800;
+
+  const setPinned = (value) => {
+    pinned = value;
+    icon.classList.toggle("pinned", pinned);
+    if (pinned) wheel.hidden = false;
+    else wheel.hidden = true;
+  };
+  const startRing = () => {
+    circle.style.strokeDasharray = String(CIRC);
+    circle.style.strokeDashoffset = String(CIRC);
+    ring.classList.add("active");
+    const tick = () => {
+      const frac = Math.min(1, (Date.now() - pressStart) / LONG_PRESS_MS);
+      circle.style.strokeDashoffset = String(CIRC * (1 - frac));
+      if (frac < 1) progressRAF = requestAnimationFrame(tick);
+    };
+    progressRAF = requestAnimationFrame(tick);
+  };
+  const stopRing = () => {
+    cancelAnimationFrame(progressRAF);
+    ring.classList.remove("active");
+  };
+
+  [["箭头", "arrow", "arrow_selector_tool"], ["笔刷", "pen", "ink_pen"], ["擦除", "eraser", "ink_eraser"], ["建系", "graph", "function"], ["撤销", "undo", "undo"], ["重做", "redo", "redo"], ["保存", "save", "save_as"], ["清屏", "clear", "refresh"], ["退出书写", "quit", "mode_off_on"]].forEach(([label, action, iconName]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.innerHTML = (iconName ? ic(iconName) : "") + "<span>" + label + "</span>";
+    btn.addEventListener("click", () => {
+      if (!pinned) wheel.hidden = true;
+      if (action === "pen" || action === "eraser" || action === "graph") {
+        icon.dataset.wbPanel = action;
+        openWbPanel(action, icon);
+      } else if (action === "arrow") {
+        wbSetTool("arrow");
+      } else if (action === "save") {
+        saveOverlayScreenshot();
+      } else if (action === "clear") {
+        wbClear();
+      } else if (action === "undo") {
+        wbUndo();
+      } else if (action === "redo") {
+        wbRedo();
+      } else if (action === "quit") {
+        saveOverlayInk();
+        wbClearNow();
+        if (desktop && desktop.closeOverlay) desktop.closeOverlay();
+      }
+    });
+    wheel.appendChild(btn);
+  });
+
+  icon.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    try { icon.setPointerCapture(event.pointerId); } catch (_) { /* ignore */ }
+    pressStart = Date.now();
+    longFired = false;
+    startRing();
+    pressTimer = setTimeout(() => {
+      longFired = true;
+      stopRing();
+      setPinned(!pinned);
+    }, LONG_PRESS_MS);
+  });
+  const cancelPress = () => {
+    if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+    stopRing();
+  };
+  icon.addEventListener("pointerup", (event) => {
+    event.stopPropagation();
+    const wasLong = longFired;
+    cancelPress();
+    if (wasLong || pinned) return;
+    wheel.hidden = !wheel.hidden;
+  });
+  icon.addEventListener("pointercancel", cancelPress);
+
+  document.addEventListener("pointerdown", (event) => {
+    if (wheel.hidden) return;
+    if (pinned) return;
+    if (event.target !== icon && !wheel.contains(event.target)) wheel.hidden = true;
+  });
+
+  document.body.appendChild(ring);
+  document.body.appendChild(icon);
+  document.body.appendChild(wheel);
+}
+
 async function init() {
   tickClock();
   setInterval(tickClock, 1000);
+  overlayMode = detectOverlayMode();
   const hasWhiteboard = Boolean($("whiteboard"));
   if (hasWhiteboard) {
     initWhiteboard();
     showWhiteboard();
+    if (overlayMode) {
+      setupOverlayMode();
+      return;
+    }
   }
   if (!desktop) {
-    setLoginError("请通过班级小窝大屏客户端启动。");
+    setLoginError("请通过雪屋客户端启动。");
     $("loginBtn").disabled = true;
     return;
   }
