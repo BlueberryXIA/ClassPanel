@@ -19,7 +19,7 @@
         "fullscreen": true,
         "resizable": false,
         "decorations": false,
-        "backgroundColor": "#fff8ef"
+        "backgroundColor": "#f4f1ec"
       },
       {
         "label": "floating",

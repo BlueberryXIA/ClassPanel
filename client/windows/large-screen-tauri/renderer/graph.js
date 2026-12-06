@@ -228,7 +228,7 @@
     activeId: null
   };
 
-  let graphDefaults = { axisColor: "#000000", axisWidth: 2, showDots: true };
+  let graphDefaults = { axisColor: "#000000", axisWidth: 2, showDots: false, showGrid: false, showNumbers: false };
 
   function newId(prefix) { return prefix + (idCounter++); }
 
@@ -249,7 +249,7 @@
 
   function renderGraph(ctx, g, dark) {
     const values = paramValues(g);
-    drawGrid(ctx, g.originX, g.originY, g.scale, g.range, dark, g.axisColor, g.axisWidth, g.showDots);
+    drawGrid(ctx, g.originX, g.originY, g.scale, g.range, dark, g.axisColor, g.axisWidth, g.showDots, g.showGrid, g.showNumbers);
     ctx.save();
     ctx.beginPath();
     ctx.rect(g.range.minX, g.range.minY, g.range.maxX - g.range.minX, g.range.maxY - g.range.minY);
@@ -268,6 +268,10 @@
     get activeId() { return state.activeId; },
     get showDots() { const g = activeGraph(); return g ? g.showDots : true; },
     set showDots(v) { const g = activeGraph(); if (g) g.showDots = v; },
+    get showGrid() { const g = activeGraph(); return g ? g.showGrid : false; },
+    set showGrid(v) { const g = activeGraph(); if (g) g.showGrid = v; },
+    get showNumbers() { const g = activeGraph(); return g ? g.showNumbers : false; },
+    set showNumbers(v) { const g = activeGraph(); if (g) g.showNumbers = v; },
     get scale() { const g = activeGraph(); return g ? g.scale : 80; },
     set scale(v) { const g = activeGraph(); if (g) g.scale = v; },
     get axisColor() { const g = activeGraph(); return g ? g.axisColor : "#000000"; },
@@ -293,6 +297,8 @@
         axisColor: graphDefaults.axisColor,
         axisWidth: graphDefaults.axisWidth,
         showDots: graphDefaults.showDots,
+        showGrid: graphDefaults.showGrid,
+        showNumbers: graphDefaults.showNumbers,
         functions: [],
         params: {}
       };
@@ -500,6 +506,8 @@
         html += '<div class="wb-graph-toggles">' +
           '<button class="wb-graph-toggle' + (state.enabled ? " on" : "") + '" data-wb-graph="toggle-grid">显示坐标系</button>' +
           '<button class="wb-graph-toggle' + (g.showDots ? " on" : "") + '" data-wb-graph="toggle-dots">单位打点</button>' +
+          '<button class="wb-graph-toggle' + (g.showGrid ? " on" : "") + '" data-wb-graph="toggle-squares">方格</button>' +
+          '<button class="wb-graph-toggle' + (g.showNumbers ? " on" : "") + '" data-wb-graph="toggle-numbers">数字</button>' +
           "</div>";
         html += '<div class="wb-graph-zoom"><button data-wb-graph="zoom-out" aria-label="缩小">−</button><span>单位 ' + formatNum(g.scale) + 'px</span><button data-wb-graph="zoom-in" aria-label="放大">＋</button><button data-wb-graph="reset">复位</button></div>';
         html += '<div class="wb-popover-row"><button class="wb-pop-main" data-wb-graph="edit-bounds">✥ 调整边界范围</button><button class="wb-pop-main" data-wb-graph="move-origin">⌖ 移动原点</button></div>';
@@ -542,7 +550,7 @@
     }
   };
 
-  function drawGrid(ctx, ox, oy, unit, range, dark, axisColor, axisWidth, showDots) {
+  function drawGrid(ctx, ox, oy, unit, range, dark, axisColor, axisWidth, showDots, showGrid, showNumbers) {
     const gridColor = dark ? "rgba(255,255,255,0.16)" : "rgba(80,70,60,0.18)";
     const axisColorResolved = axisColor || "#000000";
     const labelColor = dark ? "rgba(255,255,255,0.8)" : "rgba(60,52,46,0.8)";
@@ -553,20 +561,22 @@
     const y0 = Math.ceil((oy - range.maxY) / unit);
     const y1 = Math.floor((oy - range.minY) / unit);
 
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = gridColor;
-    ctx.beginPath();
-    for (let i = x0; i <= x1; i += 1) {
-      const px = ox + i * unit;
-      ctx.moveTo(px, range.minY);
-      ctx.lineTo(px, range.maxY);
+    if (showGrid) {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = gridColor;
+      ctx.beginPath();
+      for (let i = x0; i <= x1; i += 1) {
+        const px = ox + i * unit;
+        ctx.moveTo(px, range.minY);
+        ctx.lineTo(px, range.maxY);
+      }
+      for (let j = y0; j <= y1; j += 1) {
+        const py = oy - j * unit;
+        ctx.moveTo(range.minX, py);
+        ctx.lineTo(range.maxX, py);
+      }
+      ctx.stroke();
     }
-    for (let j = y0; j <= y1; j += 1) {
-      const py = oy - j * unit;
-      ctx.moveTo(range.minX, py);
-      ctx.lineTo(range.maxX, py);
-    }
-    ctx.stroke();
 
     ctx.strokeStyle = axisColorResolved;
     ctx.lineWidth = axisWidth || 2;
@@ -577,23 +587,25 @@
     ctx.lineTo(ox, range.maxY);
     ctx.stroke();
 
-    ctx.fillStyle = labelColor;
-    ctx.font = "12px -apple-system, system-ui, 'Segoe UI', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (let i = x0; i <= x1; i += 1) {
-      if (i === 0) continue;
-      const px = ox + i * unit;
-      if (px < range.minX || px > range.maxX) continue;
-      ctx.fillText(String(i), px, oy + 6);
-    }
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (let j = y0; j <= y1; j += 1) {
-      if (j === 0) continue;
-      const py = oy - j * unit;
-      if (py < range.minY || py > range.maxY) continue;
-      ctx.fillText(String(j), ox - 6, py);
+    if (showNumbers) {
+      ctx.fillStyle = labelColor;
+      ctx.font = "12px -apple-system, system-ui, 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let i = x0; i <= x1; i += 1) {
+        if (i === 0) continue;
+        const px = ox + i * unit;
+        if (px < range.minX || px > range.maxX) continue;
+        ctx.fillText(String(i), px, oy + 6);
+      }
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let j = y0; j <= y1; j += 1) {
+        if (j === 0) continue;
+        const py = oy - j * unit;
+        if (py < range.minY || py > range.maxY) continue;
+        ctx.fillText(String(j), ox - 6, py);
+      }
     }
     ctx.textBaseline = "alphabetic";
 
