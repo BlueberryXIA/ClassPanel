@@ -52,6 +52,7 @@ const whiteboard = {
   fixed: false,
   view: { x: 0, y: 0, scale: 1 },
   drawing: null,
+  lastRaw: null,
   panning: null,
   pointerId: null,
   pointers: new Map(),
@@ -1212,13 +1213,15 @@ function strokeWidth(base, pressure, speed, opts) {
 }
 
 function smoothPenPoint(prev, raw, amount) {
+  if (!raw) return raw;
   if (!amount || !prev) return raw;
   const k = 1 - amount;
   const point = {
     x: prev.x + (raw.x - prev.x) * k,
-    y: prev.y + (raw.y - prev.y) * k
+    y: prev.y + (raw.y - prev.y) * k,
+    w: raw.w,
+    t: raw.t
   };
-  if (typeof raw.w === "number") point.w = raw.w;
   return point;
 }
 
@@ -2540,6 +2543,7 @@ function inkPointerDown(event, ink) {
     width: whiteboard.tool === "eraser" ? documentView.annotationEraserWidth : documentView.annotationWidth,
     points: [point]
   };
+  ink.lastRaw = { x: point.x, y: point.y, t: point.t };
   ink.ops.push(ink.drawing);
   ink.canvas.setPointerCapture(event.pointerId);
   if (whiteboard.tool === "eraser") ink.eraserCursor = inkPoint(event, ink);
@@ -2558,9 +2562,12 @@ function inkPointerMove(event, ink) {
   const point = inkPoint(event, ink);
   if (ink.drawing.type === "pen") {
     const prev = ink.drawing.points[ink.drawing.points.length - 1];
-    const dt = point.t - prev.t;
-    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
-    point.w = strokeWidth(documentView.annotationWidth, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    const base = ink.lastRaw || prev;
+    const rawDt = point.t - base.t;
+    const dt = rawDt > 0 ? rawDt : 1;
+    const dist = Math.hypot(point.x - base.x, point.y - base.y);
+    point.w = strokeWidth(documentView.annotationWidth, event.pressure, dist / dt, strokeWidthOptions());
+    ink.lastRaw = point;
     ink.drawing.points.push(smoothPenPoint(prev, point, documentView.annotationSmoothing));
   } else {
     ink.drawing.points.push(point);
@@ -2572,6 +2579,7 @@ function inkPointerMove(event, ink) {
 function inkPointerUp(event, ink) {
   if (!ink.drawing) return;
   ink.drawing = null;
+  ink.lastRaw = null;
   try { ink.canvas.releasePointerCapture(event.pointerId); } catch (_) { /* ignore */ }
 }
 
@@ -2582,7 +2590,7 @@ function createInkLayer(pageEl, index) {
   canvas.className = "wb-ink-layer";
   canvas.style.pointerEvents = documentView.annotationMode ? "auto" : "none";
   pageEl.append(canvas);
-  const ink = { canvas, ctx: canvas.getContext("2d"), dpr: 1, ops: [], drawing: null, pageWidth: 1, pageHeight: 1, index, eraserCursor: null };
+  const ink = { canvas, ctx: canvas.getContext("2d"), dpr: 1, ops: [], drawing: null, lastRaw: null, pageWidth: 1, pageHeight: 1, index, eraserCursor: null };
   canvas.addEventListener("pointerdown", (event) => inkPointerDown(event, ink));
   canvas.addEventListener("pointermove", (event) => inkPointerMove(event, ink));
   canvas.addEventListener("pointerup", (event) => inkPointerUp(event, ink));
@@ -3732,6 +3740,7 @@ function wbPointerDown(event) {
   } else {
     if (whiteboard.tool === "pen") point.w = strokeWidth(whiteboard.width, event.pressure, 0, strokeWidthOptions());
     whiteboard.drawing = { type: whiteboard.tool === "eraser" ? "eraser" : "pen", color: whiteboard.color, width: whiteboard.tool === "eraser" ? whiteboard.eraserWidth : whiteboard.width, points: [point] };
+    whiteboard.lastRaw = { x: point.x, y: point.y, t: point.t };
   }
   whiteboard.redo = [];
   canvas.setPointerCapture(event.pointerId);
@@ -3818,9 +3827,12 @@ function wbPointerMove(event) {
     whiteboard.drawing.y2 = point.y;
   } else if (whiteboard.drawing.type === "pen") {
     const prev = whiteboard.drawing.points[whiteboard.drawing.points.length - 1];
-    const dt = point.t - prev.t;
-    const dist = Math.hypot(point.x - prev.x, point.y - prev.y);
-    point.w = strokeWidth(whiteboard.width, event.pressure, dt > 0 ? dist / dt : 0, strokeWidthOptions());
+    const base = whiteboard.lastRaw || prev;
+    const rawDt = point.t - base.t;
+    const dt = rawDt > 0 ? rawDt : 1;
+    const dist = Math.hypot(point.x - base.x, point.y - base.y) * whiteboard.view.scale;
+    point.w = strokeWidth(whiteboard.width, event.pressure, dist / dt, strokeWidthOptions());
+    whiteboard.lastRaw = point;
     whiteboard.drawing.points.push(smoothPenPoint(prev, point, whiteboard.smoothing));
   } else {
     whiteboard.drawing.points.push(point);
@@ -3829,6 +3841,7 @@ function wbPointerMove(event) {
 }
 
 function wbPointerUp(event) {
+  whiteboard.lastRaw = null;
   if (whiteboard.graphMode === "framing") {
     const start = whiteboard.frameStart;
     const cur = whiteboard.frameCurrent || wbPoint(event);
