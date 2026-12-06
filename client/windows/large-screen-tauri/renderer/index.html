@@ -4,14 +4,13 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; font-src 'self' data:; connect-src 'self' ws: wss:">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>班级小窝大屏</title>
+  <title>雪屋</title>
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <section id="whiteboard" class="whiteboard-screen">
     <canvas id="whiteboardCanvas" aria-label="无限白板"></canvas>
-    <div class="wb-hint" id="wbHint">
-      <b>无限白板</b>
+    <div class="wb-hint usage-note" id="wbHint">
       <span>笔直接书写 · Ctrl/右键/中键拖动画布 · 双指平移</span>
     </div>
     <div id="wbDocViewer" class="wb-doc-viewer" hidden>
@@ -30,7 +29,7 @@
     <div id="graphModal" class="graph-modal" hidden>
       <div class="graph-dialog" role="dialog" aria-modal="true" aria-labelledby="graphModalTitle">
         <h2 id="graphModalTitle">添加函数</h2>
-        <p class="graph-tip">输入 y = 表达式（<code>y=</code> 可省略），例如 <code>sin(a*x)</code>、<code>x^2</code>、<code>a*x+b</code></p>
+        <p class="graph-tip">输入函数或隐式方程（圆锥曲线）。例：<code>sin(a*x)</code>、<code>x^2</code>、<code>x^2/4+y^2/9=1</code>、<code>y^2=2*x</code></p>
         <input id="graphFormulaInput" type="text" spellcheck="false" placeholder="例如：a*sin(b*x)" autocomplete="off">
         <p id="graphFormulaError" class="graph-error"></p>
         <div class="graph-dialog-actions">
@@ -42,7 +41,7 @@
     <div id="writeModal" class="graph-modal" hidden>
       <div class="graph-dialog write-dialog" role="dialog" aria-modal="true" aria-labelledby="writeModalTitle">
         <h2 id="writeModalTitle">手写公式</h2>
-        <p class="graph-tip">用鼠标在下方写一个公式，点「识别」。若提示未配置密钥，请到「更多 → 设置」填写 MyScript 密钥。</p>
+        <p class="graph-tip">用鼠标在下方写一个公式，点「识别」。若提示未配置密钥，请到「设置」填写 MyScript 密钥。</p>
         <canvas id="writeCanvas" class="write-canvas"></canvas>
         <div id="writeResult" class="write-result" hidden>
           <div class="write-result-line"><span>识别结果</span><code id="writeLatex"></code></div>
@@ -57,30 +56,7 @@
         </div>
       </div>
     </div>
-    <div class="wb-bottom">
-      <div class="wb-left">
-        <button id="wbMore" class="wb-btn" type="button">更多</button>
-        <button id="wbHome" class="wb-btn wb-home" type="button">小窝</button>
-        <button id="wbMinimize" class="wb-btn" type="button">最小化</button>
-      </div>
-      <div class="wb-center">
-        <button class="wb-btn" data-wb-panel="fixed" type="button">固定</button>
-        <button class="wb-btn" data-wb-panel="pen" type="button">画笔</button>
-        <button class="wb-btn" data-wb-panel="eraser" type="button">擦除</button>
-        <button class="wb-btn" data-wb-panel="shape" type="button">图形</button>
-        <button class="wb-btn" data-wb-panel="zoom" type="button">缩放</button>
-        <button class="wb-btn" data-wb-panel="tools" type="button">工具</button>
-        <button class="wb-btn" data-wb-panel="graph" type="button">函数</button>
-      </div>
-      <div class="wb-right">
-        <button id="wbSave" class="wb-btn" type="button">保存</button>
-        <button id="wbOpenFile" class="wb-btn" type="button">打开文件</button>
-        <button id="wbList" class="wb-btn" type="button">列表</button>
-        <button id="wbPrev" class="wb-btn" type="button">上一页</button>
-        <button id="wbToc" class="wb-btn" type="button">目录</button>
-        <button id="wbNext" class="wb-btn" type="button">下一页</button>
-      </div>
-    </div>
+    <div class="wb-bottom" id="wbDock"></div>
     <input id="wbFileInput" type="file" accept=".pdf,.docx,.doc,.pptx,.ppt,image/*" hidden>
   </section>
 
@@ -88,9 +64,9 @@
     <div class="login-glow"></div>
     <form id="loginForm" class="login-card" autocomplete="off">
       <button id="loginClose" class="card-close" type="button" aria-label="关闭" title="关闭">×</button>
-      <img class="login-logo" src="./assets/icon.png" alt="班级小窝">
+      <img class="login-logo" src="./assets/icon.png" alt="雪屋">
       <p class="eyebrow">CLASS NEST · LARGE SCREEN</p>
-      <h1>班级小窝</h1>
+      <h1>雪屋</h1>
       <p class="login-sub">连接班级服务器，进入全屏总览</p>
 
       <label for="server">服务器地址</label>
@@ -104,17 +80,17 @@
         <span>我已阅读并同意 <button id="agreeOpen" class="agreement-link" type="button">《用户协议》</button>，理解本项目为开源项目、含 AI 辅助代码，需自行评估风险，并承诺不填写敏感个人隐私、使用独立密码。</span>
       </label>
       <p id="loginError" class="error"></p>
-      <button id="loginBtn" class="primary" type="submit">进入班级小窝</button>
-      <p class="login-note">令牌由班级管理员通过后端控制台生成，仅用于班级电脑大屏。</p>
+      <button id="loginBtn" class="primary" type="submit">进入雪屋</button>
+      <p class="login-note feature-note">令牌由班级管理员通过后端控制台生成，仅用于班级电脑大屏。</p>
       <p id="appVersion" class="version"></p>
     </form>
     <div id="agreementModal" class="agreement-modal" hidden>
       <div class="agreement-dialog">
-        <h2>班级小窝用户协议</h2>
+        <h2>雪屋用户协议</h2>
         <div class="agreement-content">
-          <p>请在使用班级小窝前完整阅读本协议。勾选“我已阅读并同意”并登录，即表示你理解并接受以下内容。</p>
+          <p>请在使用雪屋前完整阅读本协议。勾选“我已阅读并同意”并登录，即表示你理解并接受以下内容。</p>
           <h3>一、开源项目与自愿使用</h3>
-          <p>班级小窝是以 GNU Affero General Public License v3.0 only（AGPL-3.0-only）发布的公开源代码项目，不是商业服务，不承诺持续在线、无错误或适合特定用途。是否使用、如何部署及使用后果由你自行判断和承担，项目按“现状”提供。若修改后通过网络提供服务，须按 AGPL 第 13 条提供对应源代码。</p>
+          <p>雪屋是以 GNU Affero General Public License v3.0 only（AGPL-3.0-only）发布的公开源代码项目，不是商业服务，不承诺持续在线、无错误或适合特定用途。是否使用、如何部署及使用后果由你自行判断和承担，项目按“现状”提供。若修改后通过网络提供服务，须按 AGPL 第 13 条提供对应源代码。</p>
           <h3>二、AI 辅助编写说明</h3>
           <p>本项目有大量内容由 AI 辅助编写，可能存在逻辑错误、兼容性问题、安全漏洞或其他缺陷。使用前应自行审查、测试并备份数据，作者和贡献者不承担赔偿责任。</p>
           <h3>三、请勿填写个人隐私信息</h3>
@@ -141,8 +117,8 @@
       <div class="brand">
         <img src="./assets/icon.png" alt="">
         <div>
-          <h1><span id="className">班级小窝</span><small id="schoolName" class="school-tag"></small></h1>
-          <p>全屏总览 · 班级小窝</p>
+          <h1><span id="className">雪屋</span><small id="schoolName" class="school-tag"></small></h1>
+          <p>全屏总览 · 雪屋</p>
         </div>
       </div>
       <div class="header-side">
@@ -209,6 +185,7 @@
   <script src="./vendor/docx-preview.min.js"></script>
   <script src="./vendor/pptx-viewer.umd.js"></script>
   <script src="./vendor/pdf-lib.min.js"></script>
+  <script src="./icons.js"></script>
   <script src="./tauri-bridge.js"></script>
   <script src="./graph.js"></script>
   <script src="./app.js"></script>

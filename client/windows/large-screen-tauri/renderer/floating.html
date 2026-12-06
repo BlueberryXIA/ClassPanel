@@ -4,25 +4,132 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>班级小窝</title>
+  <title>雪屋</title>
   <style>
     html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none}
-    #float{
-      width:100%;height:100%;padding:0;border:0;background:transparent;cursor:pointer;
-      display:grid;place-items:center;outline:none;-webkit-app-region:no-drag;
+    :root{
+      --f-bar:#fffdf9;--f-icon:#6f564a;--f-home:#ff9a76;--f-home-bg:#fffdfa;
+      --f-home-shadow:rgba(255,154,118,.32);--f-accent:#e5483f;--f-accent-soft:rgba(229,72,63,.14);
     }
-    #float img{width:78%;height:78%;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(20,20,20,.4));transition:transform .15s ease}
-    #float:hover img{transform:scale(1.08)}
-    #float:active img{transform:scale(.96)}
+    #backdrop{position:absolute;inset:0;z-index:1;background:transparent}
+    #icon{
+      position:absolute;right:0;bottom:0;width:72px;height:72px;padding:0;border:0;background:transparent;cursor:pointer;
+      display:grid;place-items:center;outline:none;z-index:2;-webkit-app-region:no-drag;
+    }
+    #icon .home-ico{
+      width:50px;height:50px;border-radius:50%;background:var(--f-home-bg);color:var(--f-home);
+      display:grid;place-items:center;box-shadow:0 6px 16px var(--f-home-shadow);transition:transform .15s ease;
+    }
+    #icon .home-ico svg{width:56%;height:56%}
+    #icon:hover .home-ico{transform:scale(1.08)}
+    #icon:active .home-ico{transform:scale(.96)}
+    #wheel{
+      position:absolute;left:0;top:0;bottom:0;width:162px;z-index:2;
+      display:flex;flex-direction:column;justify-content:center;gap:10px;padding:0 10px;
+    }
+    #wheel[hidden]{display:none}
+    #wheel button{
+      width:100%;padding:11px 12px;border:0;border-radius:14px;background:var(--f-bar);color:var(--f-icon);
+      font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 10px 26px rgba(115,70,45,.28);
+      display:flex;align-items:center;justify-content:center;gap:8px;
+      transition:background .15s ease,color .15s ease,transform .15s ease;
+    }
+    #wheel button svg{width:20px;height:20px;flex:none}
+    #wheel button:hover{background:var(--f-accent-soft);color:var(--f-accent);transform:translateX(-2px)}
+    #wheel button.danger{color:#b24f48;background:#fff8f7}
+    #wheel button.danger:hover{background:#ffece9;color:#a03d37}
+    body.wb-no-labels #wheel button span:not(.ico){display:none}
+    body.wb-no-labels #wheel{width:64px;padding:0;align-items:center}
+    body.wb-no-labels #wheel button{width:48px;height:48px;padding:0;border-radius:50%}
   </style>
 </head>
 <body>
-  <button id="float" type="button" title="打开班级小窝白板" aria-label="打开白板"><img src="./assets/icon.png" alt="班级小窝"></button>
+  <div id="backdrop"></div>
+  <button id="icon" type="button" title="雪屋" aria-label="雪屋"><span class="home-ico"></span></button>
+  <div id="wheel" hidden>
+    <button type="button" data-action="whiteboard"><span class="ico"></span><span>全屏书写</span></button>
+    <button type="button" data-action="overlay"><span class="ico"></span><span>透明书写</span></button>
+    <button type="button" class="danger" data-action="quit"><span class="ico"></span><span>关闭</span></button>
+  </div>
+  <script src="./icons.js"></script>
   <script>
-    document.getElementById("float").addEventListener("click", function () {
-      var invoke = window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke;
-      if (invoke) { invoke("open_whiteboard").catch(function () {}); }
-    });
+    (function () {
+      var expanded = false;
+      var ic = window.wbIcon || function () { return ""; };
+      document.querySelector("#icon .home-ico").innerHTML = ic("home");
+      document.querySelector('#wheel [data-action="whiteboard"] .ico').innerHTML = ic("edit_note");
+      document.querySelector('#wheel [data-action="overlay"] .ico').innerHTML = ic("edit_document");
+      document.querySelector('#wheel [data-action="quit"] .ico').innerHTML = ic("mode_off_on");
+      function applyLabels() {
+        var show = true;
+        try {
+          var cfg = JSON.parse(localStorage.getItem("classnest_config") || "null");
+          if (cfg && cfg.ui && typeof cfg.ui.showLabels === "boolean") show = cfg.ui.showLabels;
+        } catch (e) {}
+        document.body.classList.toggle("wb-no-labels", !show);
+      }
+      function hexToRgba(hex, alpha) {
+        var c = String(hex || "#000000").replace("#", "");
+        if (c.length === 3) c = c[0] + c[0] + c[1] + c[1] + c[2] + c[2];
+        var r = parseInt(c.slice(0, 2), 16) || 0, g = parseInt(c.slice(2, 4), 16) || 0, b = parseInt(c.slice(4, 6), 16) || 0;
+        return "rgba(" + r + "," + g + "," + b + "," + alpha + ")";
+      }
+      function applyColors() {
+        var cfg = null;
+        try { cfg = JSON.parse(localStorage.getItem("classnest_config") || "null"); } catch (e) {}
+        var ui = (cfg && cfg.ui) || {};
+        var root = document.documentElement.style;
+        var bar = ui.toolbarBg || "#fffdf9";
+        var icon = ui.icon || "#6f564a";
+        var home = ui.homeIconBg || "#ff9a76";
+        var accent = ui.accent || "#e5483f";
+        root.setProperty("--f-bar", bar);
+        root.setProperty("--f-icon", icon);
+        root.setProperty("--f-home", home);
+        root.setProperty("--f-home-bg", ui.toolbarBg || "#fffdfa");
+        root.setProperty("--f-home-shadow", hexToRgba(home, 0.32));
+        root.setProperty("--f-accent", accent);
+        root.setProperty("--f-accent-soft", hexToRgba(accent, 0.14));
+      }
+      applyLabels();
+      applyColors();
+      window.addEventListener("storage", function (event) {
+        if (event.key === "classnest_config") { applyLabels(); applyColors(); }
+      });
+      function invoke(cmd) {
+        var tauri = window.__TAURI__;
+        if (tauri && tauri.core && tauri.core.invoke) return tauri.core.invoke(cmd);
+        return Promise.resolve();
+      }
+      function setExpanded(value) {
+        expanded = value;
+        document.getElementById("wheel").hidden = !value;
+      }
+      document.getElementById("icon").addEventListener("click", function () {
+        if (expanded) {
+          setExpanded(false);
+          invoke("collapse_floating").catch(function () {});
+        } else {
+          setExpanded(true);
+          invoke("expand_floating").catch(function () {});
+        }
+      });
+      document.getElementById("backdrop").addEventListener("click", function () {
+        if (expanded) {
+          setExpanded(false);
+          invoke("collapse_floating").catch(function () {});
+        }
+      });
+      Array.prototype.forEach.call(document.querySelectorAll("#wheel [data-action]"), function (button) {
+        button.addEventListener("click", function () {
+          var action = button.getAttribute("data-action");
+          setExpanded(false);
+          if (action === "whiteboard") invoke("open_whiteboard").catch(function () {});
+          else if (action === "overlay") invoke("open_overlay").catch(function () {});
+          else if (action === "quit") invoke("quit_app").catch(function () {});
+        });
+      });
+    })();
   </script>
 </body>
 </html>
