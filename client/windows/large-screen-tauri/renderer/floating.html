@@ -8,8 +8,8 @@
   <style>
     html,body{width:100%;height:100%;margin:0;overflow:hidden;background:transparent;user-select:none;-webkit-user-select:none}
     :root{
-      --f-bar:#fffdf9;--f-icon:#6f564a;--f-home:#ff9a76;--f-home-bg:#fffdfa;
-      --f-home-shadow:rgba(255,154,118,.32);--f-accent:#e5483f;--f-accent-soft:rgba(229,72,63,.14);
+      --f-bar:#fffdf9;--f-icon:#585e71;--f-home:#585e71;--f-home-bg:#dad3c6;
+      --f-home-shadow:rgba(218,211,198,.32);--f-accent:#758192;--f-accent-soft:rgba(117,129,146,.14);
     }
     #backdrop{position:absolute;inset:0;z-index:1;background:transparent}
     #icon{
@@ -80,14 +80,14 @@
         var ui = (cfg && cfg.ui) || {};
         var root = document.documentElement.style;
         var bar = ui.toolbarBg || "#fffdf9";
-        var icon = ui.icon || "#6f564a";
-        var home = ui.homeIconBg || "#ff9a76";
-        var accent = ui.accent || "#e5483f";
+        var icon = ui.icon || "#585e71";
+        var homeBg = ui.homeIconBg || "#dad3c6";
+        var accent = ui.accent || "#758192";
         root.setProperty("--f-bar", bar);
         root.setProperty("--f-icon", icon);
-        root.setProperty("--f-home", home);
-        root.setProperty("--f-home-bg", ui.toolbarBg || "#fffdfa");
-        root.setProperty("--f-home-shadow", hexToRgba(home, 0.32));
+        root.setProperty("--f-home", icon);
+        root.setProperty("--f-home-bg", homeBg);
+        root.setProperty("--f-home-shadow", hexToRgba(homeBg, 0.32));
         root.setProperty("--f-accent", accent);
         root.setProperty("--f-accent-soft", hexToRgba(accent, 0.14));
       }
@@ -126,7 +126,7 @@
           setExpanded(false);
           if (action === "whiteboard") invoke("open_whiteboard").catch(function () {});
           else if (action === "overlay") invoke("open_overlay").catch(function () {});
-          else if (action === "quit") invoke("quit_app").catch(function () {});
+          else if (action === "quit") invoke("confirm_quit_app").catch(function () {});
         });
       });
     })();

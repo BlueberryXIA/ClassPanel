@@ -178,6 +178,8 @@ function applyUiConfig() {
   root.style.setProperty("--wb-accent", appConfig.ui.accent);
   root.style.setProperty("--wb-accent-soft", hexToRgba(appConfig.ui.accent, 0.14));
   root.style.setProperty("--wb-accent-ring", hexToRgba(appConfig.ui.accent, 0.9));
+  root.style.setProperty("--wb-accent-shadow", hexToRgba(appConfig.ui.accent, 0.28));
+  root.style.setProperty("--wb-accent-shadow-strong", hexToRgba(appConfig.ui.accent, 0.36));
   root.style.setProperty("--wb-bar-bg", appConfig.ui.toolbarBg);
   root.style.setProperty("--wb-text", appConfig.ui.text);
   root.style.setProperty("--wb-bg", appConfig.ui.homeBg);
@@ -243,7 +245,7 @@ function updateConfigValueLabel(input, path, val) {
   if (!el) return;
   if (path === "brush:width" || path === "graph:axisWidth") el.textContent = val + "px";
   else if (path === "brush:pressureCoeff") el.textContent = Number(val).toFixed(2);
-  else if (path === "brush:speedCoeff") el.textContent = Number(val).toFixed(1);
+  else if (path === "brush:speedCoeff") el.textContent = Number(val).toFixed(2);
   else if (path === "brush:smoothing") el.textContent = Math.round(val * 100) + "%";
   else el.textContent = String(val);
 }
@@ -3012,7 +3014,7 @@ function bindWbPanelActions(pop, anchor) {
     else if (action === 'settings') openWbPanel('settings', anchor);
     else if (action === 'config') openWbPanel('config', anchor);
     else if (action === 'save-math-keys') { saveMathKeys(pop, anchor); }
-    else if (action === 'quit') desktop && desktop.quit();
+    else if (action === 'quit') requestQuit();
     else if (action === 'check') desktop && desktop.checkUpdates();
     else if (action === 'undo') { wbUndo(); closeWbPanel(); }
     else if (action === 'redo') { wbRedo(); closeWbPanel(); }
@@ -3526,12 +3528,12 @@ function settingsPanelHtml() {
   html += '<button class="wb-pop-main" data-wb-color-menu>调色</button>';
   html += '<p class="wb-note">笔刷</p>';
   html += '<div class="wb-graph-params">' +
-    '<label class="wb-config-row"><span>粗细 <b data-wb-val="brush:width">' + c.brush.width + 'px</b></span><input class="wb-slider" type="range" min="1" max="30" value="' + c.brush.width + '" data-wb-config-brush="width"></label>' +
+    '<label class="wb-config-row"><span>粗细 <b data-wb-val="brush:width">' + c.brush.width + 'px</b></span><input class="wb-slider" type="range" min="0.5" max="30" step="0.25" value="' + c.brush.width + '" data-wb-config-brush="width"></label>' +
     '<label class="wb-check"><input type="checkbox" data-wb-config-brush="pressureEnabled"' + (c.brush.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
-    '<label class="wb-config-row"><span>压感系数 <b data-wb-val="brush:pressureCoeff">' + Number(c.brush.pressureCoeff).toFixed(2) + '</b></span><input class="wb-slider" type="range" min="0" max="2" step="0.05" value="' + c.brush.pressureCoeff + '" data-wb-config-brush="pressureCoeff"></label>' +
+    '<label class="wb-config-row"><span>压感系数 <b data-wb-val="brush:pressureCoeff">' + Number(c.brush.pressureCoeff).toFixed(2) + '</b></span><input class="wb-slider" type="range" min="0" max="2" step="0.01" value="' + c.brush.pressureCoeff + '" data-wb-config-brush="pressureCoeff"></label>' +
     '<label class="wb-check"><input type="checkbox" data-wb-config-brush="speedEnabled"' + (c.brush.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
-    '<label class="wb-config-row"><span>速度系数 <b data-wb-val="brush:speedCoeff">' + Number(c.brush.speedCoeff).toFixed(1) + '</b></span><input class="wb-slider" type="range" min="0" max="5" step="0.1" value="' + c.brush.speedCoeff + '" data-wb-config-brush="speedCoeff"></label>' +
-    '<label class="wb-config-row"><span>防抖（平滑） <b data-wb-val="brush:smoothing">' + Math.round(c.brush.smoothing * 100) + '%</b></span><input class="wb-slider" type="range" min="0" max="0.9" step="0.05" value="' + c.brush.smoothing + '" data-wb-config-brush="smoothing"></label>' +
+    '<label class="wb-config-row"><span>速度系数 <b data-wb-val="brush:speedCoeff">' + Number(c.brush.speedCoeff).toFixed(2) + '</b></span><input class="wb-slider" type="range" min="0" max="5" step="0.02" value="' + c.brush.speedCoeff + '" data-wb-config-brush="speedCoeff"></label>' +
+    '<label class="wb-config-row"><span>防抖（平滑） <b data-wb-val="brush:smoothing">' + Math.round(c.brush.smoothing * 100) + '%</b></span><input class="wb-slider" type="range" min="0" max="0.9" step="0.02" value="' + c.brush.smoothing + '" data-wb-config-brush="smoothing"></label>' +
     '</div>';
   html += '<p class="wb-note">函数</p>';
   html += '<div class="wb-graph-params">' +
@@ -3580,16 +3582,16 @@ function openWbPanel(key, anchor) {
     const smoothing = activeDocument() ? documentView.annotationSmoothing : whiteboard.smoothing;
     const opt = strokeWidthOptions();
     html = '<h3>画笔</h3>' + wbColorRow() +
-      '<input class="wb-slider" data-wb-width-range type="range" min="1" max="30" value="' + penWidth + '">' +
+      '<input class="wb-slider" data-wb-width-range type="range" min="0.5" max="30" step="0.25" value="' + penWidth + '">' +
       '<p class="wb-note">当前粗细：' + penWidth + ' px</p>' +
-      '<input class="wb-slider" data-wb-smoothing-range type="range" min="0" max="0.9" step="0.05" value="' + smoothing + '">' +
+      '<input class="wb-slider" data-wb-smoothing-range type="range" min="0" max="0.9" step="0.02" value="' + smoothing + '">' +
       '<p class="wb-note" data-wb-smoothing-note>防抖（平滑）：' + Math.round(smoothing * 100) + '%</p>' +
       '<label class="wb-check"><input type="checkbox" data-wb-pressure-toggle' + (opt.pressureEnabled ? ' checked' : '') + '> 压感</label>' +
-      '<input class="wb-slider" data-wb-pressure-coeff type="range" min="0" max="2" step="0.05" value="' + opt.pressureCoeff + '"' + (opt.pressureEnabled ? '' : ' disabled') + '>' +
+      '<input class="wb-slider" data-wb-pressure-coeff type="range" min="0" max="2" step="0.01" value="' + opt.pressureCoeff + '"' + (opt.pressureEnabled ? '' : ' disabled') + '>' +
       '<p class="wb-note" data-wb-pressure-note>压感系数：' + opt.pressureCoeff.toFixed(2) + '</p>' +
       '<label class="wb-check"><input type="checkbox" data-wb-speed-toggle' + (opt.speedEnabled ? ' checked' : '') + '> 速度（快则细）</label>' +
-      '<input class="wb-slider" data-wb-speed-coeff type="range" min="0" max="5" step="0.1" value="' + opt.speedCoeff + '"' + (opt.speedEnabled ? '' : ' disabled') + '>' +
-      '<p class="wb-note" data-wb-speed-note>速度系数：' + opt.speedCoeff.toFixed(1) + '</p>';
+      '<input class="wb-slider" data-wb-speed-coeff type="range" min="0" max="5" step="0.02" value="' + opt.speedCoeff + '"' + (opt.speedEnabled ? '' : ' disabled') + '>' +
+      '<p class="wb-note" data-wb-speed-note>速度系数：' + opt.speedCoeff.toFixed(2) + '</p>';
     wbSetTool('pen');
   } else if (key === "eraser") {
     const eraserWidth = activeDocument() ? documentView.annotationEraserWidth : whiteboard.eraserWidth;
@@ -4029,6 +4031,14 @@ function setZoomFromSlider(value) {
   updateZoomSlider();
 }
 
+function requestQuit() {
+  if (desktop && typeof desktop.confirmQuit === "function") {
+    desktop.confirmQuit().catch(() => {});
+  } else if (desktop && typeof desktop.quit === "function") {
+    desktop.quit();
+  }
+}
+
 function initWhiteboard() {
   whiteboard.canvas = $("whiteboardCanvas");
   if (!whiteboard.canvas) return;
@@ -4085,7 +4095,7 @@ function initWhiteboard() {
     }
   });
   $("wbMinimize").addEventListener("click", () => desktop && desktop.minimizeToTray());
-  $("wbClose").addEventListener("click", () => desktop && desktop.quit());
+  $("wbClose").addEventListener("click", () => requestQuit());
   $("wbUndo").addEventListener("click", () => { wbUndo(); });
   $("wbRedo").addEventListener("click", () => { wbRedo(); });
   $("wbClearBtn").addEventListener("click", () => { wbClear(); });
